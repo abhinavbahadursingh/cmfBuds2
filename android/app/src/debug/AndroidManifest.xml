@@ -1,4 +1,29 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Debug only: Metro dev server. Release builds must not have INTERNET. -->
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <application>
+        <!--
+          M6 experiment (debug builds only): does the buds' voice-assistant gesture reach an
+          app that handles the headset voice intents? Logs and finishes; see the class doc.
+        -->
+        <activity
+            android:name="dev.buddeck.m6.VoiceCommandProbeActivity"
+            android:label="BudDeck M6 probe"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VOICE_COMMAND" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.speech.action.VOICE_SEARCH_HANDS_FREE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+    </application>
 </manifest>
