@@ -203,6 +203,22 @@ class BudsM2Test {
     }
 
     @Test
+    fun pairedDevicesAcrossPagesAndConnect() = runTest {
+        val device = FakeBudsDevice()
+        val r = repo(backgroundScope, device)
+        val state = r.connect()
+        assertEquals(listOf("Phone", "Laptop", "Tablet"), state.pairedDevices.map { it.name })
+        val after = r.setPairedDeviceConnected("AC:C0:48:A4:1E:DC", true)
+        assertTrue(after.first { it.name == "Tablet" }.connected)
+        assertEquals(0x11, device.paired[2].first)
+        // The only connected device is the link itself: refused, nothing sent.
+        val r2 = repo(backgroundScope, FakeBudsDevice())
+        r2.connect()
+        expectCode(BudDeckErrorCode.INVALID_ARGUMENT) { r2.setPairedDeviceConnected("B8:7E:39:38:7D:D2", false) }
+        expectCode(BudDeckErrorCode.NOT_FOUND) { r2.setPairedDeviceConnected("00:00:00:00:00:00", true) }
+    }
+
+    @Test
     fun findBudsSendsRingFrames() = runTest {
         val device = FakeBudsDevice()
         val r = repo(backgroundScope, device)

@@ -34,6 +34,12 @@ class FakeBudsDevice(
     /** Find-my-buds writes received: (ear code, ring). */
     val rings = mutableListOf<Pair<Int, Boolean>>()
     var dualConnection: Int = 0x00
+    /** (status, MAC, name); real 2a layout, two per page. */
+    val paired = mutableListOf(
+        Triple(0x11, "B8:7E:39:38:7D:D2", "Phone"),
+        Triple(0x01, "C8:80:6D:41:02:AF", "Laptop"),
+        Triple(0x00, "AC:C0:48:A4:1E:DC", "Tablet"),
+    )
     var gestureTable: ByteArray = Payloads.encodeGestureTable(DefaultModes.FACTORY_GESTURES)
     var firmware: String = "1.0.1.42"
 
@@ -132,10 +138,30 @@ class FakeBudsDevice(
                 dualConnection = p[0].toInt() and 0xFF
                 ByteArray(0)
             }
+            Commands.GET_PAIRED_DEVICES -> pairedPage(p[0].toInt() and 0xFF)
+            Commands.SET_PAIRED_DEVICE -> {
+                val mac = p.copyOfRange(1, 7).joinToString(":") { "%02X".format(it) }
+                val i = paired.indexOfFirst { it.second == mac }
+                if (i >= 0) paired[i] = paired[i].copy(first = if (p[0].toInt() == 1) 0x11 else 0x01)
+                ByteArray(0)
+            }
             Commands.GET_FIRMWARE -> firmware.toByteArray(Charsets.US_ASCII)
             else -> ByteArray(0)
         }
         return Frame(Frame.replyCommandFor(req.command), req.sequence, payload).encode()
+    }
+
+    private fun pairedPage(offset: Int): ByteArray {
+        val page = paired.drop(offset).take(2)
+        val out = mutableListOf(paired.size, offset, page.size)
+        page.forEach { (status, mac, name) ->
+            out += status
+            out += mac.split(":").map { it.toInt(16) }
+            val bytes = name.toByteArray(Charsets.UTF_8)
+            out += bytes.size
+            out += bytes.map { it.toInt() and 0xFF }
+        }
+        return ByteArray(out.size) { out[it].toByte() }
     }
 
     private fun applyGestureWrite(p: ByteArray) {

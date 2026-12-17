@@ -1,8 +1,8 @@
 /**
  * Device: find my buds, dual connection, firmware, debug log, transport switch.
  * Owner: screens. M1 built: firmware, connection, debug link, real/fake switch.
- * M2 built: find my buds (warns "Take the buds out of your ears first"), dual connection
- * (unconfirmed on 2a). The paired-device list waits for its layout to be read from real buds.
+ * M2 built: find my buds (warns "Take the buds out of your ears first"), dual connection and
+ * paired devices (list read from real buds; connect/disconnect unconfirmed on 2a).
  */
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -158,9 +158,41 @@ export default function DeviceScreen() {
               }
             />
             <ErrorText message={dual.error} />
+            <Text style={type.heading}>Paired devices</Text>
+            {state.pairedDevices.length === 0 ? (
+              <Text style={type.caption}>None reported yet.</Text>
+            ) : null}
+            {state.pairedDevices.map(d => (
+              <View key={d.address} style={styles.deviceRow}>
+                <View style={styles.flex}>
+                  <Text style={type.body}>{d.name || d.address}</Text>
+                  <Text style={type.caption}>
+                    {d.connected ? 'Connected' : 'Not connected'} · {d.address}
+                  </Text>
+                </View>
+                <Button
+                  kind="secondary"
+                  label={d.connected ? 'Disconnect' : 'Connect'}
+                  busy={dual.busy === d.address}
+                  onPress={() =>
+                    dual.run(d.address, () =>
+                      BudDeck.setPairedDeviceConnected(d.address, !d.connected),
+                    )
+                  }
+                />
+              </View>
+            ))}
+            <Button
+              kind="secondary"
+              label="Refresh list"
+              busy={dual.busy === 'refresh'}
+              onPress={() =>
+                dual.run('refresh', () => BudDeck.refreshPairedDevices())
+              }
+            />
             <Text style={type.caption}>
-              The list of paired devices arrives once its format has been read
-              from real buds.
+              Connecting or disconnecting another device from here is not yet
+              confirmed on CMF Buds 2a.
             </Text>
           </Card>
         </>
@@ -199,6 +231,13 @@ export default function DeviceScreen() {
 
 const styles = StyleSheet.create({
   warning: { color: colors.danger },
+  flex: { flex: 1 },
+  deviceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
   ringRow: { flexDirection: 'row', gap: spacing.sm },
   row: {
     flexDirection: 'row',

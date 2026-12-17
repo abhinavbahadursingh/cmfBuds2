@@ -13,6 +13,7 @@ import dev.buddeck.core.Gesture
 import dev.buddeck.core.GestureAction
 import dev.buddeck.core.GestureSlot
 import dev.buddeck.core.NoiseMode
+import dev.buddeck.core.PairedDevice
 
 /** Byte codes and payload encoders/decoders from the brief. Pure functions, unit tested. */
 object Payloads {
@@ -277,6 +278,44 @@ object Payloads {
         0x00 -> false
         0x01 -> true
         else -> throw BudDeckException(BudDeckErrorCode.PROTOCOL_ERROR, "Unknown dual connection reply ${payload.hex()}")
+    }
+
+    // ------------------------------------------------------------ paired devices (M2)
+
+    /** One C028 page. */
+    data class PairedPage(val total: Int, val offset: Int, val devices: List<PairedDevice>)
+
+    /**
+     * C028 `[offset]` reply, read from real CMF Buds 2a (not in the brief):
+     * `total | offset | count | count x (status, MAC 6 bytes in display order, name length, UTF-8 name)`.
+     * Status 0x11 was the phone BudDeck runs on (connected), 0x01 and 0x00 paired devices that
+     * were not; bit 0x10 is read as "connected".
+     */
+    fun decodePairedPage(payload: ByteArray): PairedPage {
+        val total = payload.u8(0)
+        val offset = payload.u8(1)
+        val count = payload.u8(2)
+        var i = 3
+        val devices = (0 until count).map {
+            val status = payload.u8(i)
+            if (i + 8 > payload.size) throw BudDeckException(BudDeckErrorCode.PROTOCOL_ERROR, "Paired device list cut short")
+            val mac = (1..6).joinToString(":") { k -> "%02X".format(payload.u8(i + k)) }
+            val nameLength = payload.u8(i + 7)
+            if (i + 8 + nameLength > payload.size) {
+                throw BudDeckException(BudDeckErrorCode.PROTOCOL_ERROR, "Paired device name cut short")
+            }
+            val name = String(payload, i + 8, nameLength, Charsets.UTF_8)
+            i += 8 + nameLength
+            PairedDevice(address = mac, name = name, connected = status and 0x10 != 0)
+        }
+        return PairedPage(total, offset, devices)
+    }
+
+    /** F01B write: `[connect 01 / disconnect 00, MAC 6 bytes]`. */
+    fun encodePairedDevice(address: String, connect: Boolean): ByteArray {
+        val parts = address.split(":")
+        if (parts.size != 6) throw BudDeckException(BudDeckErrorCode.INVALID_ARGUMENT, "Bad address $address")
+        return byteArrayOf(if (connect) 1 else 0) + parts.map { it.toInt(16).toByte() }.toByteArray()
     }
 
     // ------------------------------------------------------------ find my buds (M2)

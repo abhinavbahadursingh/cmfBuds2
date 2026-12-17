@@ -17,7 +17,6 @@ import dev.buddeck.core.NoiseMode
 import dev.buddeck.core.PairedDevice
 import dev.buddeck.core.TransportMode
 import dev.buddeck.core.DefaultModes
-import dev.buddeck.core.notImplemented
 import dev.buddeck.protocol.Commands
 import dev.buddeck.protocol.Frame
 import dev.buddeck.protocol.Payloads
@@ -181,6 +180,7 @@ class BudsProtocolRepository(
             Commands.EVT_BASS -> refreshLater { readBass() }
             Commands.EVT_LOW_LAG -> refreshLater { readLowLag() }
             Commands.EVT_DUAL_CONNECTION -> refreshLater { readDualConnection() }
+            Commands.EVT_PAIRED_DEVICES -> refreshLater { refreshPairedDevices() }
             else -> log.info("Unhandled frame %04X".format(frame.command))
         }
     }
@@ -257,9 +257,7 @@ class BudsProtocolRepository(
         optional("bass boost") { readBass() }
         optional("low lag") { readLowLag() }
         optional("dual connection") { readDualConnection() }
-        // Probe (read-only): layout not in the brief or the MIT reference. The raw reply goes to
-        // the debug log so the decoder can be written from real bytes.
-        optional("paired devices") { requireSession().request(Commands.GET_PAIRED_DEVICES, byteArrayOf(0)) }
+        optional("paired devices") { refreshPairedDevices() }
     }
 
     private suspend fun readEqPreset(): EqPreset {
@@ -438,9 +436,54 @@ class BudsProtocolRepository(
         if (actual != enabled) rejected("dual connection", enabled, actual)
         return actual
     }
-    override suspend fun refreshPairedDevices(): List<PairedDevice> = notImplemented("M2", "Paired devices")
-    override suspend fun setPairedDeviceConnected(address: String, connected: Boolean): List<PairedDevice> =
-        notImplemented("M2", "Paired devices")
+    /** Reads every C028 page (the buds send a few devices per page). */
+    override suspend fun refreshPairedDevices(): List<PairedDevice> {
+        val s = requireSession()
+        val all = mutableListOf<PairedDevice>()
+        var offset = 0
+        repeat(MAX_PAIRED_PAGES) {
+            val page = Payloads.decodePairedPage(s.request(Commands.GET_PAIRED_DEVICES, byteArrayOf(offset.toByte())).payload)
+            all += page.devices
+            offset += page.devices.size
+            if (page.devices.isEmpty() || offset >= page.total) {
+                _state.update { it.copy(pairedDevices = all.toList()) }
+                return all
+            }
+        }
+        _state.update { it.copy(pairedDevices = all.toList()) }
+        return all
+    }
+
+    /**
+     * Unconfirmed on 2a (F01B). Won't disconnect the only connected device: that is the phone
+     * BudDeck talks through, and it would cut this link.
+     */
+    override suspend fun setPairedDeviceConnected(address: String, connected: Boolean): List<PairedDevice> {
+        val s = requireSession()
+        val before = refreshPairedDevices()
+        val target = before.firstOrNull { it.address.equals(address, ignoreCase = true) }
+            ?: throw BudDeckException(BudDeckErrorCode.NOT_FOUND, "No paired device $address")
+        if (target.connected == connected) return before
+        if (!connected && before.count { it.connected } <= 1) {
+            throw BudDeckException(
+                BudDeckErrorCode.INVALID_ARGUMENT,
+                "${target.name} is the device BudDeck is connected through; disconnect it from its own Bluetooth settings",
+            )
+        }
+        s.request(Commands.SET_PAIRED_DEVICE, Payloads.encodePairedDevice(target.address, connected))
+        // Connecting takes a moment; give the buds up to ~3 s to report it.
+        var after = refreshPairedDevices()
+        var tries = 0
+        while (after.firstOrNull { it.address == target.address }?.connected != connected && tries < 6) {
+            kotlinx.coroutines.delay(500)
+            after = refreshPairedDevices()
+            tries++
+        }
+        if (after.firstOrNull { it.address == target.address }?.connected != connected) {
+            rejected("${target.name} connected", connected, !connected)
+        }
+        return after
+    }
 
     /** No read exists; the buds acknowledge the write. The screen warns before ringing. */
     override suspend fun findBuds(ear: Ear, ring: Boolean) {
@@ -455,6 +498,7 @@ class BudsProtocolRepository(
 
     companion object {
         const val MODEL_TIMEOUT_MS = 2000L
+        const val MAX_PAIRED_PAGES = 8
 
         fun statusFor(code: BudDeckErrorCode): ConnectionStatus = when (code) {
             BudDeckErrorCode.BLUETOOTH_OFF -> ConnectionStatus.BLUETOOTH_OFF
