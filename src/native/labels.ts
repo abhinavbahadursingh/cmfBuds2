@@ -2,6 +2,7 @@
  * Display labels and the official gesture rules. Pure data, no native calls.
  */
 import type {
+  AncLevel,
   EqPreset,
   Gesture,
   GestureAction,
@@ -14,6 +15,20 @@ export const NOISE_MODE_LABEL: Record<NoiseMode, string> = {
   off: 'Off',
   anc: 'Noise cancelling',
   transparency: 'Transparency',
+};
+
+export const ANC_LEVELS: readonly AncLevel[] = [
+  'light',
+  'medium',
+  'strong',
+  'adaptive',
+];
+
+export const ANC_LEVEL_LABEL: Record<AncLevel, string> = {
+  light: 'Light',
+  medium: 'Medium',
+  strong: 'Strong',
+  adaptive: 'Adaptive',
 };
 
 export const GESTURES: readonly Gesture[] = [

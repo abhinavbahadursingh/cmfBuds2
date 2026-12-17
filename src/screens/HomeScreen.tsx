@@ -6,10 +6,13 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import BudDeck, {
+  ANC_LEVEL_LABEL,
+  ANC_LEVELS,
   NOISE_MODE_LABEL,
   NOISE_MODES,
   errorMessage,
   useBudState,
+  type AncLevel,
   type BatteryLevel,
   type NoiseMode,
 } from '../native';
@@ -43,6 +46,45 @@ function BatteryCell({
         {level ? `${level.percent}%` : '–'}
       </Text>
       <Text style={type.caption}>{level?.charging ? 'Charging' : ' '}</Text>
+    </View>
+  );
+}
+
+/** Noise cancelling strength. Shown only while noise cancelling is on. */
+function AncLevelPicker({
+  value,
+  onChange,
+  pending,
+}: {
+  value: AncLevel | null;
+  onChange: (level: AncLevel) => void;
+  pending: AncLevel | null;
+}) {
+  return (
+    <View style={styles.levelRow} accessibilityRole="radiogroup">
+      {ANC_LEVELS.map(level => {
+        const selected = value === level;
+        return (
+          <Pressable
+            key={level}
+            accessibilityRole="radio"
+            accessibilityLabel={`Noise cancelling ${ANC_LEVEL_LABEL[level]}`}
+            accessibilityState={{ selected, busy: pending === level }}
+            onPress={() => onChange(level)}
+            style={[
+              styles.levelOption,
+              selected && styles.noiseSelected,
+              pending === level && styles.noisePending,
+            ]}
+          >
+            <Text
+              style={[styles.levelText, selected && styles.noiseTextSelected]}
+            >
+              {ANC_LEVEL_LABEL[level]}
+            </Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -87,6 +129,7 @@ function NoiseSwitch({
 export default function HomeScreen() {
   const state = useBudState();
   const [pending, setPending] = useState<NoiseMode | null>(null);
+  const [pendingLevel, setPendingLevel] = useState<AncLevel | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   if (!state) {
@@ -116,6 +159,21 @@ export default function HomeScreen() {
     }
   };
 
+  const setLevel = async (level: AncLevel) => {
+    if (pending || pendingLevel) {
+      return;
+    }
+    setError(null);
+    setPendingLevel(level);
+    try {
+      await BudDeck.setAncLevel(level);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setPendingLevel(null);
+    }
+  };
+
   return (
     <Screen>
       <Card>
@@ -142,6 +200,13 @@ export default function HomeScreen() {
         onChange={setNoise}
         pending={pending}
       />
+      {state.noiseMode === 'anc' ? (
+        <AncLevelPicker
+          value={state.ancLevel}
+          onChange={setLevel}
+          pending={pendingLevel}
+        />
+      ) : null}
       <ErrorText message={error} />
 
       <SectionTitle>Modes</SectionTitle>
@@ -191,4 +256,19 @@ const styles = StyleSheet.create({
   noisePending: { borderWidth: 2, borderColor: colors.accent },
   noiseText: { color: colors.text, fontWeight: '600', textAlign: 'center' },
   noiseTextSelected: { color: colors.accentText },
+  levelRow: {
+    flexDirection: 'row',
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: spacing.xs,
+    gap: spacing.xs,
+  },
+  levelOption: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  levelText: { color: colors.text, fontSize: 14, textAlign: 'center' },
 });

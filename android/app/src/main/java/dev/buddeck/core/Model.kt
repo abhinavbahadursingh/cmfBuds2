@@ -9,6 +9,11 @@ enum class NoiseMode(val wire: String) {
     OFF("off"), ANC("anc"), TRANSPARENCY("transparency");
 }
 
+/** Noise cancelling strength. Not in the brief; see Payloads.ANC_LEVEL_CODE. */
+enum class AncLevel(val wire: String) {
+    STRONG("strong"), MEDIUM("medium"), LIGHT("light"), ADAPTIVE("adaptive");
+}
+
 enum class Ear(val wire: String) {
     LEFT("left"), RIGHT("right");
 
@@ -86,6 +91,7 @@ inline fun <reified E> parseWire(value: String?): E where E : Enum<E> {
 
 fun Enum<*>.wireName(): String = when (this) {
     is NoiseMode -> wire
+    is AncLevel -> wire
     is Ear -> wire
     is Gesture -> wire
     is GestureAction -> wire
@@ -156,6 +162,8 @@ data class BudState(
     val firmwareVersion: String? = null,
     val battery: Battery = Battery(),
     val noiseMode: NoiseMode? = null,
+    /** Set while [noiseMode] is ANC. */
+    val ancLevel: AncLevel? = null,
     val eqPreset: EqPreset? = null,
     val customEq: EqBands? = null,
     val bassBoost: BassBoost? = null,

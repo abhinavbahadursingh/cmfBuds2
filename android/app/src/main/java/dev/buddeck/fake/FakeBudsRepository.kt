@@ -1,5 +1,6 @@
 package dev.buddeck.fake
 
+import dev.buddeck.core.AncLevel
 import dev.buddeck.core.BassBoost
 import dev.buddeck.core.Battery
 import dev.buddeck.core.BatteryLevel
@@ -49,6 +50,7 @@ class FakeBudsRepository(
         firmwareVersion = "1.0.1.42-fake",
         battery = Battery(BatteryLevel(80, false), BatteryLevel(82, false), BatteryLevel(60, true)),
         noiseMode = NoiseMode.ANC,
+        ancLevel = AncLevel.STRONG,
         eqPreset = originalPreset,
         customEq = originalCurve,
         bassBoost = BassBoost(enabled = false, level = 1),
@@ -90,6 +92,7 @@ class FakeBudsRepository(
         val keep = _state.value
         _state.value = connectedState.copy(
             noiseMode = keep.noiseMode ?: connectedState.noiseMode,
+            ancLevel = if (keep.noiseMode == null) connectedState.ancLevel else keep.ancLevel,
             eqPreset = keep.eqPreset ?: connectedState.eqPreset,
             customEq = keep.customEq ?: connectedState.customEq,
             bassBoost = keep.bassBoost ?: connectedState.bassBoost,
@@ -107,9 +110,18 @@ class FakeBudsRepository(
         log?.info("fake: disconnected")
     }
 
+    private var lastAncLevel = AncLevel.STRONG
+
     override suspend fun setNoiseMode(mode: NoiseMode): NoiseMode {
         roundTrip("noise ${mode.wire}")
-        return write("noise", { it.copy(noiseMode = mode) }) { it.noiseMode!! }
+        val level = if (mode == NoiseMode.ANC) lastAncLevel else null
+        return write("noise", { it.copy(noiseMode = mode, ancLevel = level) }) { it.noiseMode!! }
+    }
+
+    override suspend fun setAncLevel(level: AncLevel): AncLevel {
+        roundTrip("ANC ${level.wire}")
+        lastAncLevel = level
+        return write("anc", { it.copy(noiseMode = NoiseMode.ANC, ancLevel = level) }) { it.ancLevel!! }
     }
 
     override suspend fun refreshBattery(): Battery {

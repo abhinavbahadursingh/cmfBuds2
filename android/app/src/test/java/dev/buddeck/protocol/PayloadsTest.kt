@@ -50,6 +50,22 @@ class PayloadsTest {
     }
 
     @Test
+    fun ancLevelsRoundTrip() {
+        val codes = mapOf(
+            dev.buddeck.core.AncLevel.STRONG to "01 01 00", dev.buddeck.core.AncLevel.MEDIUM to "01 02 00",
+            dev.buddeck.core.AncLevel.LIGHT to "01 03 00", dev.buddeck.core.AncLevel.ADAPTIVE to "01 04 00",
+        )
+        codes.forEach { (level, hex) ->
+            assertArrayEquals(hexBytes(hex), Payloads.encodeAncLevel(level))
+            val code = hexBytes(hex)[1].toInt()
+            val reading = Payloads.decodeNoiseReading(byteArrayOf(2, 1, 0, 1, code.toByte(), 0))
+            assertEquals(NoiseMode.ANC, reading.mode)
+            assertEquals(level, reading.ancLevel)
+        }
+        assertNull(Payloads.decodeNoiseReading(hexBytes("02 01 00 01 07 00")).ancLevel)
+    }
+
+    @Test
     fun ancIsWrittenAsTheBudsOwnCode() {
         assertArrayEquals(hexBytes("01 01 00"), Payloads.encodeNoise(NoiseMode.ANC))
     }

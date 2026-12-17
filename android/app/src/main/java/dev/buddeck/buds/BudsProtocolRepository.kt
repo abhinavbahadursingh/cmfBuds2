@@ -1,5 +1,6 @@
 package dev.buddeck.buds
 
+import dev.buddeck.core.AncLevel
 import dev.buddeck.core.BassBoost
 import dev.buddeck.core.Battery
 import dev.buddeck.core.BudDeckErrorCode
@@ -122,9 +123,10 @@ class BudsProtocolRepository(
         val battery = Payloads.decodeBattery(s.request(Commands.GET_BATTERY).payload)
         // Don't fail the connection over a noise layout we can't read yet; show it as unknown.
         val noiseRaw = s.request(Commands.GET_NOISE).payload
-        val noise = runCatching { Payloads.decodeNoise(noiseRaw) }.getOrNull()
+        val noise = runCatching { Payloads.decodeNoiseReading(noiseRaw) }.getOrNull()
         if (noise == null) log.error("Unknown noise reply layout [${noiseRaw.hex()}]")
-        _state.update { it.copy(battery = battery, noiseMode = noise) }
+        noise?.ancLevel?.let { lastAncLevel = it }
+        _state.update { it.copy(battery = battery, noiseMode = noise?.mode, ancLevel = noise?.ancLevel) }
 
         val firmware = optional("firmware") { Payloads.decodeFirmware(s.request(Commands.GET_FIRMWARE).payload) }
         val gesturesRaw = optional("gestures") { s.request(Commands.GET_GESTURES).payload }
@@ -201,20 +203,37 @@ class BudsProtocolRepository(
 
     // ------------------------------------------------------------ M1 controls
 
+    /** ANC strength used when switching to ANC without naming one. */
+    private var lastAncLevel = AncLevel.STRONG
+
     override suspend fun setNoiseMode(mode: NoiseMode): NoiseMode {
         val s = requireSession()
-        s.request(Commands.SET_NOISE, Payloads.encodeNoise(mode))
-        val actual = readNoise()
+        val payload = if (mode == NoiseMode.ANC) Payloads.encodeAncLevel(lastAncLevel) else Payloads.encodeNoise(mode)
+        s.request(Commands.SET_NOISE, payload)
+        val actual = readNoise().mode
         if (actual != mode) {
             throw BudDeckException(BudDeckErrorCode.WRITE_REJECTED, "Asked for ${mode.wire}, buds report ${actual.wire}")
         }
         return actual
     }
 
-    private suspend fun readNoise(): NoiseMode {
-        val mode = Payloads.decodeNoise(requireSession().request(Commands.GET_NOISE).payload)
-        _state.update { it.copy(noiseMode = mode) }
-        return mode
+    override suspend fun setAncLevel(level: AncLevel): AncLevel {
+        requireSession().request(Commands.SET_NOISE, Payloads.encodeAncLevel(level))
+        val actual = readNoise()
+        if (actual.ancLevel != level) {
+            throw BudDeckException(
+                BudDeckErrorCode.WRITE_REJECTED,
+                "Asked for ANC ${level.wire}, buds report ${actual.ancLevel?.wire ?: actual.mode.wire}",
+            )
+        }
+        return level
+    }
+
+    private suspend fun readNoise(): Payloads.NoiseReading {
+        val reading = Payloads.decodeNoiseReading(requireSession().request(Commands.GET_NOISE).payload)
+        reading.ancLevel?.let { lastAncLevel = it }
+        _state.update { it.copy(noiseMode = reading.mode, ancLevel = reading.ancLevel) }
+        return reading
     }
 
     override suspend fun refreshBattery(): Battery {

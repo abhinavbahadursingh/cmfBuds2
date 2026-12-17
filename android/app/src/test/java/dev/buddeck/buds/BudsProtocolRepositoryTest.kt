@@ -1,5 +1,6 @@
 package dev.buddeck.buds
 
+import dev.buddeck.core.AncLevel
 import dev.buddeck.core.BudDeckErrorCode
 import dev.buddeck.core.BudDeckException
 import dev.buddeck.core.ConnectionStatus
@@ -61,6 +62,22 @@ class BudsProtocolRepositoryTest {
         assertEquals(NoiseMode.ANC, r.state.value.noiseMode)
         val last = device.received.takeLast(2)
         assertEquals(listOf(Commands.SET_NOISE, Commands.GET_NOISE), last.map { it.command })
+    }
+
+    @Test
+    fun ancLevelIsWrittenAndReadBack() = runTest {
+        val device = FakeBudsDevice()
+        val r = repo(backgroundScope, device)
+        r.connect()
+        assertEquals(AncLevel.LIGHT, r.setAncLevel(AncLevel.LIGHT))
+        assertEquals(NoiseMode.ANC, r.state.value.noiseMode)
+        assertEquals(AncLevel.LIGHT, r.state.value.ancLevel)
+        r.setNoiseMode(NoiseMode.OFF)
+        assertNull(r.state.value.ancLevel)
+        // Plain "ANC" goes back to the last level chosen.
+        r.setNoiseMode(NoiseMode.ANC)
+        assertEquals(AncLevel.LIGHT, r.state.value.ancLevel)
+        assertEquals(0x03, device.noiseCode)
     }
 
     @Test

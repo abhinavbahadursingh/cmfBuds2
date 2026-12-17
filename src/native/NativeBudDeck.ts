@@ -22,6 +22,13 @@ import { TurboModuleRegistry } from 'react-native';
 
 export type NoiseMode = 'off' | 'anc' | 'transparency';
 
+/**
+ * Noise cancelling strength. Codes 01-04 of the noise command; not in the brief.
+ * 'strong' (01) is what the buds' own gesture selects. The others are inferred from Nothing's
+ * protocol and confirmed only by read-back, not by ear.
+ */
+export type AncLevel = 'strong' | 'medium' | 'light' | 'adaptive';
+
 export type Ear = 'left' | 'right';
 
 export type Gesture =
@@ -127,6 +134,8 @@ export type BudState = {
 
   battery: Battery;
   noiseMode: NoiseMode | null;
+  /** Set while noiseMode is 'anc'; null otherwise or before it is read. */
+  ancLevel: AncLevel | null;
   eqPreset: EqPreset | null;
   /** The curve currently stored on the buds. */
   customEq: EqBands | null;
@@ -257,7 +266,10 @@ export interface Spec extends TurboModule {
   setTransportMode(mode: TransportMode): Promise<BudState>;
 
   // --- core controls (M1)
+  /** 'anc' uses the last ANC level chosen (strong by default). */
   setNoiseMode(mode: NoiseMode): Promise<NoiseMode>;
+  /** Switches to noise cancelling at this strength. Resolves with the level read back. */
+  setAncLevel(level: AncLevel): Promise<AncLevel>;
   refreshBattery(): Promise<Battery>;
 
   // --- sound (M2)

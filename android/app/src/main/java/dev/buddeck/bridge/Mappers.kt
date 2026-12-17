@@ -89,6 +89,7 @@ fun BudState.toMap(): WritableMap = Arguments.createMap().apply {
     putNullableString("firmwareVersion", firmwareVersion)
     putMap("battery", battery.toMap())
     putNullableString("noiseMode", noiseMode?.wire)
+    putNullableString("ancLevel", ancLevel?.wire)
     putNullableString("eqPreset", eqPreset?.wire)
     putNullableMap("customEq", customEq?.toMap())
     putNullableMap("bassBoost", bassBoost?.toMap())

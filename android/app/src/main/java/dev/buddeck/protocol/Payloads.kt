@@ -1,5 +1,6 @@
 package dev.buddeck.protocol
 
+import dev.buddeck.core.AncLevel
 import dev.buddeck.core.BassBoost
 import dev.buddeck.core.Battery
 import dev.buddeck.core.BatteryLevel
@@ -106,17 +107,32 @@ object Payloads {
     fun encodeNoise(mode: NoiseMode): ByteArray = bytes(0x01, NOISE_CODE.getValue(mode), 0x00)
 
     /**
+     * ANC strength codes, written with the same `[01, code, 00]` noise command. Not in the brief.
+     * 01 is what the buds' own gesture selects; 02-04 follow Nothing's protocol and are accepted
+     * and read back by CMF Buds 2a (fw 1.0.1.60). Whether they sound different is checked by ear.
+     */
+    val ANC_LEVEL_CODE = mapOf(
+        AncLevel.STRONG to 0x01, AncLevel.MEDIUM to 0x02, AncLevel.LIGHT to 0x03, AncLevel.ADAPTIVE to 0x04,
+    )
+
+    fun encodeAncLevel(level: AncLevel): ByteArray = bytes(0x01, ANC_LEVEL_CODE.getValue(level), 0x00)
+
+    /** Mode plus, when the mode is ANC, its strength. */
+    data class NoiseReading(val mode: NoiseMode, val ancLevel: AncLevel?)
+
+    fun decodeNoiseReading(payload: ByteArray): NoiseReading {
+        val code = if (payload.size >= 6) payload.u8(4) else payload.u8(1)
+        val level = ANC_LEVEL_CODE.entries.firstOrNull { it.value == code }?.key
+        return if (level != null) NoiseReading(NoiseMode.ANC, level)
+        else NoiseReading(NOISE_CODE.keyFor(code, "noise mode"), null)
+    }
+
+    /**
      * The brief says the mode is byte 1 of a 3-byte read. Real CMF Buds 2a (fw 1.0.1.60) send
      * 6 bytes, `02 | 01 00 | 01 <mode> 00`, so the mode is byte 4. Codes 01-04 are ANC variants
      * (01 is what the buds' own gesture sets), all reported as ANC.
      */
-    fun decodeNoise(payload: ByteArray): NoiseMode {
-        val code = if (payload.size >= 6) payload.u8(4) else payload.u8(1)
-        return when (code) {
-            0x01, 0x02, 0x03, 0x04 -> NoiseMode.ANC
-            else -> NOISE_CODE.keyFor(code, "noise mode")
-        }
-    }
+    fun decodeNoise(payload: ByteArray): NoiseMode = decodeNoiseReading(payload).mode
 
     // ------------------------------------------------------------ EQ preset (M2)
 

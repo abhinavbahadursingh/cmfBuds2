@@ -6,6 +6,7 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
 import dev.buddeck.bridge.spec.NativeBudDeckSpec
+import dev.buddeck.core.AncLevel
 import dev.buddeck.core.BassBoost
 import dev.buddeck.core.BudDeckErrorCode
 import dev.buddeck.core.BudDeckException
@@ -70,6 +71,8 @@ class BudDeckModule(context: ReactApplicationContext) : NativeBudDeckSpec(contex
     // --- core controls
     override fun setNoiseMode(mode: String, promise: Promise) =
         run(promise) { controller.setNoiseMode(parseWire(mode)).wire }
+    override fun setAncLevel(level: String, promise: Promise) =
+        run(promise) { controller.setAncLevel(parseWire<AncLevel>(level)).wire }
     override fun refreshBattery(promise: Promise) = run(promise) { controller.refreshBattery().toMap() }
 
     // --- sound

@@ -87,6 +87,7 @@ class BudDeckController(
     // ------------------------------------------------------------ manual controls
 
     suspend fun setNoiseMode(mode: NoiseMode) = manual { current.buds.setNoiseMode(mode) }
+    suspend fun setAncLevel(level: AncLevel) = manual { current.buds.setAncLevel(level) }
     suspend fun refreshBattery() = current.buds.refreshBattery()
     suspend fun setEqPreset(preset: EqPreset) = manual { current.buds.setEqPreset(preset) }
     suspend fun setCustomEq(bands: EqBands) = manual { current.buds.setCustomEq(bands.validate()) }

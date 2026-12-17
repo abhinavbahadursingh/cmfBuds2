@@ -20,7 +20,10 @@ interface BudsRepository {
     // M1
     suspend fun connect(): BudState
     suspend fun disconnect()
+    /** ANC uses the last ANC level chosen (strong by default). */
     suspend fun setNoiseMode(mode: NoiseMode): NoiseMode
+    /** Switches to ANC at [level]; returns the level read back. */
+    suspend fun setAncLevel(level: AncLevel): AncLevel
     suspend fun refreshBattery(): Battery
 
     // M2: sound
