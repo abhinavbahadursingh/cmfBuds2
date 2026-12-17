@@ -16,6 +16,7 @@ import dev.buddeck.core.GestureSlot
 import dev.buddeck.core.NoiseMode
 import dev.buddeck.core.PairedDevice
 import dev.buddeck.core.TransportMode
+import dev.buddeck.core.DefaultModes
 import dev.buddeck.core.notImplemented
 import dev.buddeck.protocol.Commands
 import dev.buddeck.protocol.Frame
@@ -23,6 +24,7 @@ import dev.buddeck.protocol.Payloads
 import dev.buddeck.protocol.Session
 import dev.buddeck.protocol.Transport
 import dev.buddeck.protocol.hex
+import dev.buddeck.protocol.hexBytes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,7 +42,8 @@ class Link(val transport: Transport, val deviceName: String, val deviceAddress: 
  * The real buds, over any [Transport]. Pure Kotlin so it runs in unit tests against
  * [dev.buddeck.protocol.FakeBudsDevice]. The Android side only supplies [openLink].
  *
- * Owner: buds features. M1 is built; M2 methods throw NOT_IMPLEMENTED.
+ * Owner: buds features. M1 and most of M2 are built; dual connection and paired devices throw
+ * NOT_IMPLEMENTED until their layouts are checked on real buds.
  */
 class BudsProtocolRepository(
     private val scope: CoroutineScope,
@@ -131,6 +134,7 @@ class BudsProtocolRepository(
         val gesturesRaw = optional("gestures") { s.request(Commands.GET_GESTURES).payload }
         val gestures = gesturesRaw?.let { optional("gesture table") { Payloads.decodeGestures(it) } }.orEmpty()
         _state.update { it.copy(firmwareVersion = firmware, gestures = gestures) }
+        readSoundState()
 
         saveOriginalBackupOnce(s, address, gesturesRaw)
     }
@@ -173,6 +177,9 @@ class BudsProtocolRepository(
             }
             // Event layout is not documented: read the value instead of guessing.
             Commands.EVT_NOISE -> refreshLater { readNoise() }
+            // 7051/7040 outside a pending write: the buds changed it themselves.
+            Commands.EVT_BASS -> refreshLater { readBass() }
+            Commands.EVT_LOW_LAG -> refreshLater { readLowLag() }
             else -> log.info("Unhandled frame %04X".format(frame.command))
         }
     }
@@ -239,21 +246,188 @@ class BudsProtocolRepository(
 
     // ------------------------------------------------------------ M2 (buds features)
 
-    override suspend fun setEqPreset(preset: EqPreset): EqPreset = notImplemented("M2", "EQ presets")
-    override suspend fun setCustomEq(bands: EqBands): EqBands = notImplemented("M2", "Custom EQ")
-    override suspend fun setBassBoost(bassBoost: BassBoost): BassBoost = notImplemented("M2", "Bass boost")
-    override suspend fun setLowLag(enabled: Boolean): Boolean = notImplemented("M2", "Low lag")
-    override suspend fun restoreOriginalEq(): BudState = notImplemented("M2", "Restore EQ")
-    override suspend fun setGesture(slot: GestureSlot): GestureSlot = notImplemented("M2", "Gestures")
-    override suspend fun copyGesturesToOtherEar(from: Ear): List<GestureSlot> = notImplemented("M2", "Copy gestures")
-    override suspend fun resetGestures(): List<GestureSlot> = notImplemented("M2", "Reset gestures")
-    override suspend fun setExperimentalGestures(enabled: Boolean): Boolean =
-        notImplemented("M2", "Experimental gestures")
+    /** Last C044 reply. Custom EQ writes are built from these bytes, not from the brief's template. */
+    private var customEqRaw: ByteArray? = null
+
+    /** Each read is optional so one unknown layout doesn't fail the connection. */
+    private suspend fun readSoundState() {
+        optional("EQ preset") { readEqPreset() }
+        optional("custom EQ") { readCustomEq() }
+        optional("bass boost") { readBass() }
+        optional("low lag") { readLowLag() }
+    }
+
+    private suspend fun readEqPreset(): EqPreset {
+        val preset = Payloads.decodeEqPreset(requireSession().request(Commands.GET_EQ_PRESET).payload)
+        _state.update { it.copy(eqPreset = preset) }
+        return preset
+    }
+
+    private suspend fun readCustomEq(): EqBands {
+        val raw = requireSession().request(Commands.GET_CUSTOM_EQ).payload
+        val bands = Payloads.decodeCustomEq(raw)
+        customEqRaw = raw
+        _state.update { it.copy(customEq = bands) }
+        return bands
+    }
+
+    private suspend fun readBass(): BassBoost {
+        val bass = Payloads.decodeBass(requireSession().request(Commands.GET_BASS).payload)
+        _state.update { it.copy(bassBoost = bass) }
+        return bass
+    }
+
+    private suspend fun readLowLag(): Boolean {
+        val on = Payloads.decodeLowLag(requireSession().request(Commands.GET_LOW_LAG).payload)
+        _state.update { it.copy(lowLag = on) }
+        return on
+    }
+
+    private suspend fun readGestures(): List<GestureSlot> {
+        val slots = Payloads.decodeGestures(requireSession().request(Commands.GET_GESTURES).payload)
+        _state.update { it.copy(gestures = slots) }
+        return slots
+    }
+
+    private fun rejected(what: String, asked: Any, got: Any?): Nothing =
+        throw BudDeckException(BudDeckErrorCode.WRITE_REJECTED, "Asked for $what $asked, buds report $got")
+
+    override suspend fun setEqPreset(preset: EqPreset): EqPreset {
+        val s = requireSession()
+        val before = readEqPreset()
+        if (before != preset) s.request(Commands.SET_EQ_PRESET, Payloads.encodeEqPreset(preset))
+        val actual = readEqPreset()
+        if (actual != preset) rejected("EQ preset", preset.wire, actual.wire)
+        return actual
+    }
+
+    /** Unconfirmed on 2a (F041). Writes the curve, reads it back, then selects the Custom preset so it is heard. */
+    override suspend fun setCustomEq(bands: EqBands): EqBands {
+        bands.validate()
+        val s = requireSession()
+        readCustomEq()
+        val current = customEqRaw ?: throw BudDeckException(BudDeckErrorCode.PROTOCOL_ERROR, "Custom EQ not read")
+        s.request(Commands.SET_CUSTOM_EQ, Payloads.encodeCustomEq(current, bands))
+        val actual = readCustomEq()
+        if (actual != bands) rejected("custom EQ", bands, actual)
+        setEqPreset(EqPreset.CUSTOM)
+        return actual
+    }
+
+    override suspend fun setBassBoost(bassBoost: BassBoost): BassBoost {
+        bassBoost.validate()
+        val s = requireSession()
+        readBass()
+        s.request(Commands.SET_BASS, Payloads.encodeBass(bassBoost))
+        val actual = readBass()
+        // When off, the level the buds keep doesn't matter.
+        if (actual.enabled != bassBoost.enabled || (bassBoost.enabled && actual.level != bassBoost.level)) {
+            rejected("bass boost", bassBoost, actual)
+        }
+        return actual
+    }
+
+    override suspend fun setLowLag(enabled: Boolean): Boolean {
+        val s = requireSession()
+        readLowLag()
+        s.request(Commands.SET_LOW_LAG, Payloads.encodeLowLag(enabled))
+        val actual = readLowLag()
+        if (actual != enabled) rejected("low lag", enabled, actual)
+        return actual
+    }
+
+    override suspend fun restoreOriginalEq(): BudState {
+        val backup = requireBackup()
+        val s = requireSession()
+        val originalCurve = backup.customEq?.let { hexBytes(it) }
+        if (originalCurve != null) {
+            val current = s.request(Commands.GET_CUSTOM_EQ).payload
+            if (!current.contentEquals(originalCurve)) {
+                s.request(Commands.SET_CUSTOM_EQ, originalCurve)
+                if (readCustomEq() != Payloads.decodeCustomEq(originalCurve)) {
+                    rejected("custom EQ", Payloads.decodeCustomEq(originalCurve), state.value.customEq)
+                }
+            } else {
+                readCustomEq()
+            }
+        }
+        backup.eqPreset?.let { setEqPreset(Payloads.decodeEqPreset(hexBytes(it))) }
+        return state.value
+    }
+
+    private fun requireBackup(): OriginalBackup {
+        val address = state.value.deviceAddress
+            ?: throw BudDeckException(BudDeckErrorCode.NOT_CONNECTED, "Not connected to the buds")
+        return backups.load(address)
+            ?: throw BudDeckException(BudDeckErrorCode.NOT_FOUND, "No original settings saved for these buds yet")
+    }
+
+    /**
+     * Official combos: write, read back. Experimental combos (switch on): write, read back, and
+     * write the old action back if the buds didn't take the new one.
+     */
+    override suspend fun setGesture(slot: GestureSlot): GestureSlot {
+        val official = slot.action in Payloads.OFFICIAL_ACTIONS.getValue(slot.gesture)
+        if (!official && !state.value.experimentalGestures) {
+            throw BudDeckException(
+                BudDeckErrorCode.INVALID_ARGUMENT,
+                "${slot.action.wire} is not offered on ${slot.gesture.wire}; turn on Experimental",
+            )
+        }
+        val s = requireSession()
+        val old = readGestures().firstOrNull { it.ear == slot.ear && it.gesture == slot.gesture }
+        if (old == slot) return slot
+        s.request(Commands.SET_GESTURE, Payloads.encodeGesture(slot))
+        val actual = readGestures().firstOrNull { it.ear == slot.ear && it.gesture == slot.gesture }
+        if (actual != slot) {
+            if (!official && old != null) {
+                log.info("Buds did not take ${slot.action.wire} on ${slot.gesture.wire}; restoring ${old.action.wire}")
+                s.request(Commands.SET_GESTURE, Payloads.encodeGesture(old))
+                readGestures()
+            }
+            rejected("gesture", "${slot.ear.wire} ${slot.gesture.wire} = ${slot.action.wire}", actual?.action?.wire)
+        }
+        return slot
+    }
+
+    /** Writes only the slots that differ, then checks the whole table. */
+    private suspend fun writeGestures(target: List<GestureSlot>): List<GestureSlot> {
+        val s = requireSession()
+        val current = readGestures()
+        target.filter { it !in current }.forEach { s.request(Commands.SET_GESTURE, Payloads.encodeGesture(it)) }
+        val actual = readGestures()
+        val missing = target.filter { it !in actual }
+        if (missing.isNotEmpty()) rejected("gestures", "${target.size} slots", "${missing.size} unchanged")
+        return actual
+    }
+
+    override suspend fun copyGesturesToOtherEar(from: Ear): List<GestureSlot> {
+        val source = readGestures().filter { it.ear == from }
+        return writeGestures(source.map { it.copy(ear = from.other) })
+    }
+
+    /** Restores the table saved on first connect (factory table if none was saved). */
+    override suspend fun resetGestures(): List<GestureSlot> {
+        val address = state.value.deviceAddress
+        val original = address?.let { backups.load(it) }?.let { Payloads.decodeGestures(hexBytes(it.gestures)) }
+        return writeGestures(original ?: DefaultModes.FACTORY_GESTURES)
+    }
+
+    override suspend fun setExperimentalGestures(enabled: Boolean): Boolean {
+        _state.update { it.copy(experimentalGestures = enabled) }
+        return enabled
+    }
+
     override suspend fun setDualConnection(enabled: Boolean): Boolean = notImplemented("M2", "Dual connection")
     override suspend fun refreshPairedDevices(): List<PairedDevice> = notImplemented("M2", "Paired devices")
     override suspend fun setPairedDeviceConnected(address: String, connected: Boolean): List<PairedDevice> =
         notImplemented("M2", "Paired devices")
-    override suspend fun findBuds(ear: Ear, ring: Boolean) = notImplemented("M2", "Find my buds")
+
+    /** No read exists; the buds acknowledge the write. The screen warns before ringing. */
+    override suspend fun findBuds(ear: Ear, ring: Boolean) {
+        requireSession().request(Commands.FIND_BUDS, Payloads.encodeFindBuds(ear, ring))
+    }
+
     override suspend fun refreshFirmwareVersion(): String {
         val fw = Payloads.decodeFirmware(requireSession().request(Commands.GET_FIRMWARE).payload)
         _state.update { it.copy(firmwareVersion = fw) }

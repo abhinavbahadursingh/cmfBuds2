@@ -132,8 +132,8 @@ class BudsProtocolRepositoryTest {
         val device2 = FakeBudsDevice().apply { gestureTable = hexBytes("01 02 01 02 02") }
         val r2 = repo(backgroundScope, device2, backups)
         r2.connect()
+        // Never overwritten, even though these buds now report a different table.
         assertEquals(first, backups.load("AA:BB:CC:DD:EE:FF"))
-        assertTrue(device2.received.none { it.command == Commands.GET_CUSTOM_EQ })
     }
 
     @Test

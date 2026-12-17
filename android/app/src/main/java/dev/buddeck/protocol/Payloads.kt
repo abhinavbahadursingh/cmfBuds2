@@ -7,6 +7,7 @@ import dev.buddeck.core.BatteryLevel
 import dev.buddeck.core.BudDeckErrorCode
 import dev.buddeck.core.BudDeckException
 import dev.buddeck.core.Ear
+import dev.buddeck.core.EqBands
 import dev.buddeck.core.EqPreset
 import dev.buddeck.core.Gesture
 import dev.buddeck.core.GestureAction
@@ -152,6 +153,64 @@ object Payloads {
 
     fun decodeEqPresetCode(code: Int): EqPreset = EQ_PRESET_CODE.keyFor(code, "EQ preset")
 
+    /** Reply to C050: the preset code is byte 0 (real 2a: 1 byte, e.g. `03` = Pop). */
+    fun decodeEqPreset(payload: ByteArray): EqPreset = decodeEqPresetCode(payload.u8(0))
+
+    // ------------------------------------------------------------ custom EQ (M2)
+
+    /**
+     * `count | preamp f32 | count x (id, gain f32, freq f32, Q f32)`, little-endian.
+     * Real 2a C044 reply is 44 bytes (freq and Q zero); the brief's 53-byte template is the same
+     * layout plus 9 trailing zeros. Band ids: 00 bass, 01 mid, 02 treble (from the template's
+     * frequencies 140 / 980 / 3500 Hz). Writes reuse the bytes the buds returned and change only
+     * the preamp and the gains.
+     */
+    private const val EQ_BAND_SIZE = 13
+    private const val EQ_BASS_ID = 0x00
+    private const val EQ_MID_ID = 0x01
+    private const val EQ_TREBLE_ID = 0x02
+
+    private fun bandOffsets(payload: ByteArray): Map<Int, Int> {
+        val count = payload.u8(0)
+        if (payload.size < 5 + count * EQ_BAND_SIZE) {
+            throw BudDeckException(BudDeckErrorCode.PROTOCOL_ERROR, "Custom EQ too short: ${payload.hex()}")
+        }
+        return (0 until count).associate { i -> val base = 5 + i * EQ_BAND_SIZE; payload.u8(base) to base }
+    }
+
+    private fun ByteArray.f32(at: Int): Float {
+        var bits = 0
+        for (k in 3 downTo 0) bits = (bits shl 8) or (this[at + k].toInt() and 0xFF)
+        return Float.fromBits(bits)
+    }
+
+    private fun ByteArray.putF32(at: Int, value: Float) {
+        val bits = value.toRawBits()
+        for (k in 0..3) this[at + k] = (bits ushr (8 * k)).toByte()
+    }
+
+    fun decodeCustomEq(payload: ByteArray): EqBands {
+        val at = bandOffsets(payload)
+        fun gain(id: Int): Double {
+            val base = at[id] ?: throw BudDeckException(BudDeckErrorCode.PROTOCOL_ERROR, "Custom EQ has no band $id")
+            return Math.round(payload.f32(base + 1) * 10.0) / 10.0
+        }
+        return EqBands(bass = gain(EQ_BASS_ID), mid = gain(EQ_MID_ID), treble = gain(EQ_TREBLE_ID))
+    }
+
+    /** [current] is the last C044 reply. Preamp is minus the highest positive gain (0 -> -0.0, `00 00 00 80`). */
+    fun encodeCustomEq(current: ByteArray, bands: EqBands): ByteArray {
+        val at = bandOffsets(current)
+        val out = current.copyOf()
+        mapOf(EQ_BASS_ID to bands.bass, EQ_MID_ID to bands.mid, EQ_TREBLE_ID to bands.treble).forEach { (id, gain) ->
+            val base = at[id] ?: throw BudDeckException(BudDeckErrorCode.PROTOCOL_ERROR, "Custom EQ has no band $id")
+            out.putF32(base + 1, gain.toFloat())
+        }
+        val highest = maxOf(bands.bass, bands.mid, bands.treble, 0.0)
+        out.putF32(1, -highest.toFloat())
+        return out
+    }
+
     // ------------------------------------------------------------ bass, low lag (M2)
 
     /** `[on 01 / off 00, level x 2]` */
@@ -159,6 +218,16 @@ object Payloads {
 
     /** `[on 01 / off 02, 00]` */
     fun encodeLowLag(enabled: Boolean): ByteArray = bytes(if (enabled) 0x01 else 0x02, 0x00)
+
+    /** Read assumed to mirror the write: `[on 01 / off 00, level x 2]`. Checked on real buds. */
+    fun decodeBass(payload: ByteArray): BassBoost {
+        val enabled = payload.u8(0) == 0x01
+        val level = (payload.u8(1) / 2).coerceIn(BassBoost.MIN_LEVEL, BassBoost.MAX_LEVEL)
+        return BassBoost(enabled, level)
+    }
+
+    /** Read assumed to mirror the write: byte 0 is 01 on, 02 (or 00) off. Checked on real buds. */
+    fun decodeLowLag(payload: ByteArray): Boolean = payload.u8(0) == 0x01
 
     // ------------------------------------------------------------ gestures (M2)
 

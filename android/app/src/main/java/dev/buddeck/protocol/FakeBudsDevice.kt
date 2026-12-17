@@ -27,6 +27,12 @@ class FakeBudsDevice(
     var eqPresetCode: Int = 0x07
     var bassPayload: ByteArray = hexBytes("00 02")
     var lowLagPayload: ByteArray = hexBytes("02 00")
+    /** Real 2a C044 reply: 44 bytes, preamp -6, all three gains +6, freq and Q zero. */
+    var customEqPayload: ByteArray = hexBytes(
+        "03 0000c0c0 00 0000c040 00000000 00000000 01 0000c040 00000000 00000000 02 0000c040 00000000 00000000",
+    )
+    /** Find-my-buds writes received: (ear code, ring). */
+    val rings = mutableListOf<Pair<Int, Boolean>>()
     var gestureTable: ByteArray = Payloads.encodeGestureTable(DefaultModes.FACTORY_GESTURES)
     var firmware: String = "1.0.1.42"
 
@@ -109,6 +115,15 @@ class FakeBudsDevice(
             Commands.GET_GESTURES -> gestureTable
             Commands.SET_GESTURE -> {
                 applyGestureWrite(p)
+                ByteArray(0)
+            }
+            Commands.GET_CUSTOM_EQ -> customEqPayload
+            Commands.SET_CUSTOM_EQ -> {
+                customEqPayload = p.copyOf()
+                ByteArray(0)
+            }
+            Commands.FIND_BUDS -> {
+                rings += (p[0].toInt() and 0xFF) to (p[1].toInt() == 1)
                 ByteArray(0)
             }
             Commands.GET_FIRMWARE -> firmware.toByteArray(Charsets.US_ASCII)
