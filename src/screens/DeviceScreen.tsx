@@ -1,21 +1,20 @@
 /**
  * Device: find my buds, dual connection, firmware, debug log, transport switch.
  * Owner: screens. M1 built: firmware, connection, debug link, real/fake switch.
- * M2 built: find my buds (warns "Take the buds out of your ears first"). Dual connection and
- * device list wait for their layouts to be checked on real buds.
+ * M2 built: find my buds (warns "Take the buds out of your ears first"), dual connection
+ * (unconfirmed on 2a). The paired-device list waits for its layout to be read from real buds.
  */
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import BudDeck, { errorMessage, useBudState, type Ear } from '../native';
-import { useWrite } from '../ui/controls';
+import { ToggleRow, useWrite } from '../ui/controls';
 import type { RootStackParamList } from '../navigation/types';
 import {
   Button,
   Card,
   ErrorText,
-  NotBuilt,
   Screen,
   SectionTitle,
 } from '../ui/components';
@@ -102,6 +101,7 @@ export default function DeviceScreen() {
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const state = useBudState();
   const [error, setError] = useState<string | null>(null);
+  const dual = useWrite();
 
   if (!state) {
     return <Screen>{null}</Screen>;
@@ -140,11 +140,31 @@ export default function DeviceScreen() {
       <SectionTitle>Find my buds</SectionTitle>
       <FindBuds />
 
-      <NotBuilt
-        milestone="M2"
-        what="Dual connection and paired devices"
-        owner="buds features (not yet confirmed on CMF Buds 2a)"
-      />
+      {state.connection === 'connected' ? (
+        <>
+          <SectionTitle>Connections</SectionTitle>
+          <Card>
+            <ToggleRow
+              label="Dual connection"
+              detail={
+                state.dualConnection === null
+                  ? "Your buds' reply wasn't understood, so this can't be changed yet."
+                  : 'Stay connected to two devices at once. Not yet confirmed on CMF Buds 2a.'
+              }
+              value={state.dualConnection}
+              busy={dual.busy === 'dual'}
+              onChange={on =>
+                dual.run('dual', () => BudDeck.setDualConnection(on))
+              }
+            />
+            <ErrorText message={dual.error} />
+            <Text style={type.caption}>
+              The list of paired devices arrives once its format has been read
+              from real buds.
+            </Text>
+          </Card>
+        </>
+      ) : null}
 
       <SectionTitle>Developer</SectionTitle>
       <Card>

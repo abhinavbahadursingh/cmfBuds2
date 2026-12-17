@@ -264,6 +264,21 @@ object Payloads {
         return out
     }
 
+    // ------------------------------------------------------------ dual connection (M2)
+
+    /** Write `[01 on / 00 off]`. */
+    fun encodeDualConnection(enabled: Boolean): ByteArray = bytes(if (enabled) 0x01 else 0x00)
+
+    /**
+     * Read assumed to mirror the write (not in the brief, unconfirmed on 2a). Strict: anything
+     * but a leading 00/01 is a PROTOCOL_ERROR, so an unknown layout shows as unknown.
+     */
+    fun decodeDualConnection(payload: ByteArray): Boolean = when (payload.u8(0)) {
+        0x00 -> false
+        0x01 -> true
+        else -> throw BudDeckException(BudDeckErrorCode.PROTOCOL_ERROR, "Unknown dual connection reply ${payload.hex()}")
+    }
+
     // ------------------------------------------------------------ find my buds (M2)
 
     /** `[02 left / 03 right, 01 start / 00 stop]` */

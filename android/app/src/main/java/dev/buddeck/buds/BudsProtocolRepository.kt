@@ -180,6 +180,7 @@ class BudsProtocolRepository(
             // 7051/7040 outside a pending write: the buds changed it themselves.
             Commands.EVT_BASS -> refreshLater { readBass() }
             Commands.EVT_LOW_LAG -> refreshLater { readLowLag() }
+            Commands.EVT_DUAL_CONNECTION -> refreshLater { readDualConnection() }
             else -> log.info("Unhandled frame %04X".format(frame.command))
         }
     }
@@ -255,6 +256,10 @@ class BudsProtocolRepository(
         optional("custom EQ") { readCustomEq() }
         optional("bass boost") { readBass() }
         optional("low lag") { readLowLag() }
+        optional("dual connection") { readDualConnection() }
+        // Probe (read-only): layout not in the brief or the MIT reference. The raw reply goes to
+        // the debug log so the decoder can be written from real bytes.
+        optional("paired devices") { requireSession().request(Commands.GET_PAIRED_DEVICES, byteArrayOf(0)) }
     }
 
     private suspend fun readEqPreset(): EqPreset {
@@ -418,7 +423,21 @@ class BudsProtocolRepository(
         return enabled
     }
 
-    override suspend fun setDualConnection(enabled: Boolean): Boolean = notImplemented("M2", "Dual connection")
+    private suspend fun readDualConnection(): Boolean {
+        val on = Payloads.decodeDualConnection(requireSession().request(Commands.GET_DUAL_CONNECTION).payload)
+        _state.update { it.copy(dualConnection = on) }
+        return on
+    }
+
+    /** Unconfirmed on 2a: refuses to write unless the current value can be read first. */
+    override suspend fun setDualConnection(enabled: Boolean): Boolean {
+        val s = requireSession()
+        if (readDualConnection() == enabled) return enabled
+        s.request(Commands.SET_DUAL_CONNECTION, Payloads.encodeDualConnection(enabled))
+        val actual = readDualConnection()
+        if (actual != enabled) rejected("dual connection", enabled, actual)
+        return actual
+    }
     override suspend fun refreshPairedDevices(): List<PairedDevice> = notImplemented("M2", "Paired devices")
     override suspend fun setPairedDeviceConnected(address: String, connected: Boolean): List<PairedDevice> =
         notImplemented("M2", "Paired devices")

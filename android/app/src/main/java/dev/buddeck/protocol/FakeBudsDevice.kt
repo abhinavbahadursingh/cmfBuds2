@@ -33,6 +33,7 @@ class FakeBudsDevice(
     )
     /** Find-my-buds writes received: (ear code, ring). */
     val rings = mutableListOf<Pair<Int, Boolean>>()
+    var dualConnection: Int = 0x00
     var gestureTable: ByteArray = Payloads.encodeGestureTable(DefaultModes.FACTORY_GESTURES)
     var firmware: String = "1.0.1.42"
 
@@ -124,6 +125,11 @@ class FakeBudsDevice(
             }
             Commands.FIND_BUDS -> {
                 rings += (p[0].toInt() and 0xFF) to (p[1].toInt() == 1)
+                ByteArray(0)
+            }
+            Commands.GET_DUAL_CONNECTION -> byteArrayOf(dualConnection.toByte())
+            Commands.SET_DUAL_CONNECTION -> {
+                dualConnection = p[0].toInt() and 0xFF
                 ByteArray(0)
             }
             Commands.GET_FIRMWARE -> firmware.toByteArray(Charsets.US_ASCII)

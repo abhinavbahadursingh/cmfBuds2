@@ -189,6 +189,20 @@ class BudsM2Test {
     }
 
     @Test
+    fun dualConnectionReadWriteAndUnknownLayout() = runTest {
+        val device = FakeBudsDevice()
+        val r = repo(backgroundScope, device)
+        assertEquals(false, r.connect().dualConnection)
+        assertTrue(r.setDualConnection(true))
+        assertEquals(0x01, device.dualConnection)
+        // Unknown reply: no write happens.
+        device.dualConnection = 0x07
+        val writes = writes(device, Commands.SET_DUAL_CONNECTION)
+        expectCode(BudDeckErrorCode.PROTOCOL_ERROR) { r.setDualConnection(false) }
+        assertEquals(writes, writes(device, Commands.SET_DUAL_CONNECTION))
+    }
+
+    @Test
     fun findBudsSendsRingFrames() = runTest {
         val device = FakeBudsDevice()
         val r = repo(backgroundScope, device)
