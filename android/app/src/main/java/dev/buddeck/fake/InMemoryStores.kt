@@ -51,10 +51,14 @@ class InMemoryCustomEqStore(initial: List<CustomEq> = emptyList()) : CustomEqSto
     }
 }
 
-class InMemoryModeStore(initial: List<Mode> = DefaultModes.exampleModes()) : ModeStore {
+class InMemoryModeStore(
+    initial: List<Mode> = DefaultModes.exampleModes(),
+    /** Restored active mode; ignored if no such mode. */
+    initialActive: String? = null,
+) : ModeStore {
     private val _modes = MutableStateFlow(initial)
     override val modes: StateFlow<List<Mode>> = _modes.asStateFlow()
-    private val _active = MutableStateFlow<String?>(null)
+    private val _active = MutableStateFlow(initialActive?.takeIf { id -> initial.any { it.id == id } })
     override val activeModeId: StateFlow<String?> = _active.asStateFlow()
 
     override suspend fun list() = _modes.value
@@ -85,12 +89,16 @@ class InMemoryModeStore(initial: List<Mode> = DefaultModes.exampleModes()) : Mod
     }
 }
 
-class InMemoryRulesEngine(initial: List<Rule> = emptyList()) : RulesEngine {
+class InMemoryRulesEngine(
+    initial: List<Rule> = emptyList(),
+    /** Restored user pause switch. */
+    initialUserPaused: Boolean = false,
+) : RulesEngine {
     private val _rules = MutableStateFlow(initial)
     override val rules: StateFlow<List<Rule>> = _rules.asStateFlow()
-    private val _userPaused = MutableStateFlow(false)
+    private val _userPaused = MutableStateFlow(initialUserPaused)
     private val _manualPaused = MutableStateFlow(false)
-    private val _paused = MutableStateFlow(false)
+    private val _paused = MutableStateFlow(initialUserPaused)
     override val paused: StateFlow<Boolean> = _paused.asStateFlow()
 
     private fun syncPaused() {

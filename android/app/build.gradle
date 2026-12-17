@@ -118,6 +118,8 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+    // Android ships org.json; JVM unit tests need a real copy (modes/ store codec).
+    testImplementation("org.json:json:20250517")
 
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")
