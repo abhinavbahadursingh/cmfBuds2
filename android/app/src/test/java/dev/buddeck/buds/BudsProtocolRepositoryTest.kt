@@ -65,19 +65,24 @@ class BudsProtocolRepositoryTest {
     }
 
     @Test
-    fun ancLevelIsWrittenAndReadBack() = runTest {
+    fun onlyStrongAncIsSupported() = runTest {
         val device = FakeBudsDevice()
         val r = repo(backgroundScope, device)
         r.connect()
-        assertEquals(AncLevel.LIGHT, r.setAncLevel(AncLevel.LIGHT))
-        assertEquals(NoiseMode.ANC, r.state.value.noiseMode)
-        assertEquals(AncLevel.LIGHT, r.state.value.ancLevel)
-        r.setNoiseMode(NoiseMode.OFF)
-        assertNull(r.state.value.ancLevel)
-        // Plain "ANC" goes back to the last level chosen.
+        assertEquals(AncLevel.STRONG, r.setAncLevel(AncLevel.STRONG))
+        assertEquals(0x01, device.noiseCode)
+        val writes = device.received.size
+        try {
+            r.setAncLevel(AncLevel.LIGHT)
+            fail("expected UNSUPPORTED")
+        } catch (e: BudDeckException) {
+            assertEquals(BudDeckErrorCode.UNSUPPORTED, e.code)
+        }
+        assertEquals(writes, device.received.size) // nothing sent
+        // Buds left at 04 by another app: plain ANC still writes the real ANC code.
+        device.noiseCode = 0x04
         r.setNoiseMode(NoiseMode.ANC)
-        assertEquals(AncLevel.LIGHT, r.state.value.ancLevel)
-        assertEquals(0x03, device.noiseCode)
+        assertEquals(0x01, device.noiseCode)
     }
 
     @Test

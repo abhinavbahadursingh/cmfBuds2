@@ -110,17 +110,15 @@ class FakeBudsRepository(
         log?.info("fake: disconnected")
     }
 
-    private var lastAncLevel = AncLevel.STRONG
-
     override suspend fun setNoiseMode(mode: NoiseMode): NoiseMode {
         roundTrip("noise ${mode.wire}")
-        val level = if (mode == NoiseMode.ANC) lastAncLevel else null
+        val level = if (mode == NoiseMode.ANC) AncLevel.STRONG else null
         return write("noise", { it.copy(noiseMode = mode, ancLevel = level) }) { it.noiseMode!! }
     }
 
     override suspend fun setAncLevel(level: AncLevel): AncLevel {
+        Payloads.requireSupported(level)
         roundTrip("ANC ${level.wire}")
-        lastAncLevel = level
         return write("anc", { it.copy(noiseMode = NoiseMode.ANC, ancLevel = level) }) { it.ancLevel!! }
     }
 

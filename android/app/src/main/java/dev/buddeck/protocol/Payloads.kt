@@ -115,6 +115,18 @@ object Payloads {
         AncLevel.STRONG to 0x01, AncLevel.MEDIUM to 0x02, AncLevel.LIGHT to 0x03, AncLevel.ADAPTIVE to 0x04,
     )
 
+    /**
+     * CMF Buds 2a have one ANC strength. They accept and read back 02-04, but the user heard no
+     * difference from 01 (and 04 sounded like Off), so only STRONG may be written.
+     */
+    val SUPPORTED_ANC_LEVELS: Set<AncLevel> = setOf(AncLevel.STRONG)
+
+    fun requireSupported(level: AncLevel) {
+        if (level !in SUPPORTED_ANC_LEVELS) {
+            throw BudDeckException(BudDeckErrorCode.UNSUPPORTED, "CMF Buds 2a have one noise cancelling strength")
+        }
+    }
+
     fun encodeAncLevel(level: AncLevel): ByteArray = bytes(0x01, ANC_LEVEL_CODE.getValue(level), 0x00)
 
     /** Mode plus, when the mode is ANC, its strength. */

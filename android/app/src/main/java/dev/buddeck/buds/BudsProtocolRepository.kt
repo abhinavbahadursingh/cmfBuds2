@@ -125,7 +125,6 @@ class BudsProtocolRepository(
         val noiseRaw = s.request(Commands.GET_NOISE).payload
         val noise = runCatching { Payloads.decodeNoiseReading(noiseRaw) }.getOrNull()
         if (noise == null) log.error("Unknown noise reply layout [${noiseRaw.hex()}]")
-        noise?.ancLevel?.let { lastAncLevel = it }
         _state.update { it.copy(battery = battery, noiseMode = noise?.mode, ancLevel = noise?.ancLevel) }
 
         val firmware = optional("firmware") { Payloads.decodeFirmware(s.request(Commands.GET_FIRMWARE).payload) }
@@ -203,13 +202,9 @@ class BudsProtocolRepository(
 
     // ------------------------------------------------------------ M1 controls
 
-    /** ANC strength used when switching to ANC without naming one. */
-    private var lastAncLevel = AncLevel.STRONG
-
     override suspend fun setNoiseMode(mode: NoiseMode): NoiseMode {
         val s = requireSession()
-        val payload = if (mode == NoiseMode.ANC) Payloads.encodeAncLevel(lastAncLevel) else Payloads.encodeNoise(mode)
-        s.request(Commands.SET_NOISE, payload)
+        s.request(Commands.SET_NOISE, Payloads.encodeNoise(mode))
         val actual = readNoise().mode
         if (actual != mode) {
             throw BudDeckException(BudDeckErrorCode.WRITE_REJECTED, "Asked for ${mode.wire}, buds report ${actual.wire}")
@@ -218,6 +213,7 @@ class BudsProtocolRepository(
     }
 
     override suspend fun setAncLevel(level: AncLevel): AncLevel {
+        Payloads.requireSupported(level)
         requireSession().request(Commands.SET_NOISE, Payloads.encodeAncLevel(level))
         val actual = readNoise()
         if (actual.ancLevel != level) {
@@ -231,7 +227,6 @@ class BudsProtocolRepository(
 
     private suspend fun readNoise(): Payloads.NoiseReading {
         val reading = Payloads.decodeNoiseReading(requireSession().request(Commands.GET_NOISE).payload)
-        reading.ancLevel?.let { lastAncLevel = it }
         _state.update { it.copy(noiseMode = reading.mode, ancLevel = reading.ancLevel) }
         return reading
     }

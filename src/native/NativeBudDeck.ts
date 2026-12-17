@@ -266,9 +266,11 @@ export interface Spec extends TurboModule {
   setTransportMode(mode: TransportMode): Promise<BudState>;
 
   // --- core controls (M1)
-  /** 'anc' uses the last ANC level chosen (strong by default). */
   setNoiseMode(mode: NoiseMode): Promise<NoiseMode>;
-  /** Switches to noise cancelling at this strength. Resolves with the level read back. */
+  /**
+   * Switches to noise cancelling at this strength. CMF Buds 2a have one strength: anything but
+   * 'strong' rejects with UNSUPPORTED. Kept for other models.
+   */
   setAncLevel(level: AncLevel): Promise<AncLevel>;
   refreshBattery(): Promise<Battery>;
 
