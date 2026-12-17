@@ -17,7 +17,11 @@ object Payloads {
 
     // ------------------------------------------------------------ codes
 
-    val NOISE_CODE = mapOf(NoiseMode.OFF to 0x05, NoiseMode.ANC to 0x04, NoiseMode.TRANSPARENCY to 0x07)
+    /**
+     * ANC is 0x01, not the brief's 0x04. On real CMF Buds 2a the buds' own tap-and-hold gesture
+     * reports 0x01 for noise cancelling, and 0x04 (probably adaptive/low ANC) sounded like Off.
+     */
+    val NOISE_CODE = mapOf(NoiseMode.OFF to 0x05, NoiseMode.ANC to 0x01, NoiseMode.TRANSPARENCY to 0x07)
 
     val EQ_PRESET_CODE = mapOf(
         EqPreset.DIRAC to 0x07, EqPreset.ROCK to 0x01, EqPreset.ELECTRONIC to 0x02, EqPreset.POP to 0x03,
@@ -103,13 +107,13 @@ object Payloads {
 
     /**
      * The brief says the mode is byte 1 of a 3-byte read. Real CMF Buds 2a (fw 1.0.1.60) send
-     * 6 bytes, `02 | 01 00 | 01 <mode> 00`, so the mode is byte 4. Codes 01-03 are ANC levels
-     * (01 was the value Nothing X left), reported as ANC.
+     * 6 bytes, `02 | 01 00 | 01 <mode> 00`, so the mode is byte 4. Codes 01-04 are ANC variants
+     * (01 is what the buds' own gesture sets), all reported as ANC.
      */
     fun decodeNoise(payload: ByteArray): NoiseMode {
         val code = if (payload.size >= 6) payload.u8(4) else payload.u8(1)
         return when (code) {
-            0x01, 0x02, 0x03 -> NoiseMode.ANC
+            0x01, 0x02, 0x03, 0x04 -> NoiseMode.ANC
             else -> NOISE_CODE.keyFor(code, "noise mode")
         }
     }

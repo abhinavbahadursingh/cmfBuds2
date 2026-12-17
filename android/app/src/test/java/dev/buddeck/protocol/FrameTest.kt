@@ -55,7 +55,8 @@ class FrameTest {
     @Test
     fun payloadEncodersMatchVectors() {
         val p = Payloads
-        assertArrayEquals(hexBytes("01 04 00"), p.encodeNoise(dev.buddeck.core.NoiseMode.ANC))
+        // The brief's "ANC on" vector writes 04; real buds use 01 for ANC (see Payloads.NOISE_CODE).
+        assertArrayEquals(hexBytes("01 01 00"), p.encodeNoise(dev.buddeck.core.NoiseMode.ANC))
         assertArrayEquals(hexBytes("01 07 00"), p.encodeNoise(dev.buddeck.core.NoiseMode.TRANSPARENCY))
         assertArrayEquals(hexBytes("01 05 00"), p.encodeNoise(dev.buddeck.core.NoiseMode.OFF))
         assertArrayEquals(hexBytes("01 00"), p.encodeEqPreset(dev.buddeck.core.EqPreset.ROCK))

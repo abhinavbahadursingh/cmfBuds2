@@ -86,7 +86,7 @@ Contract rules (four sessions build in parallel):
 Verified on real CMF Buds 2a (moto g34, Android 15, buds fw 1.0.1.60, 2026-12-17). These override the brief:
 - **Replies carry a CRC over the payload only** (requests use the whole frame, as in the brief's vectors). An empty payload ends `ff ff`. `FrameParser` accepts either.
 - Every handshake command gets a reply: `C001` → "1.0.1\n", `F001` → empty, `C01C` → `85 b1` (B185).
-- **Noise read is 6 bytes `02 | 01 00 | 01 <mode> 00`: the mode is byte 4**, not byte 1. Codes as in the brief (04/05/07); `01` seen after Nothing X = an ANC level, shown as ANC. Writes `[01, mode, 00]` work.
+- **Noise read is 6 bytes `02 | 01 00 | 01 <mode> 00`: the mode is byte 4**, not byte 1. **ANC is `01`, not the brief's `04`**: the buds' own tap-and-hold gesture reports `01` (event `E003` payload `01 <mode> 00`), and writing `04` sounded like Off to the user (probably adaptive/low). Off `05` and transparency `07` are as in the brief. Reads of `01`-`04` all show as ANC.
 - Battery `C007` decodes as the brief says (matched Android's own readout).
 - EQ preset read: **`C050` works** (1-byte payload, e.g. `03` = Pop). `C01F` not needed.
 - **Custom EQ `C044` returns 44 bytes, not the 53-byte template**: count `03`, preamp float32, then 3 × (id, gain f32, freq f32, Q f32) with freq and Q zero. Build writes from the bytes the buds return.

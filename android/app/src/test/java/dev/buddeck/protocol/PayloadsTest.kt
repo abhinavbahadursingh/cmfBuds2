@@ -50,6 +50,11 @@ class PayloadsTest {
     }
 
     @Test
+    fun ancIsWrittenAsTheBudsOwnCode() {
+        assertArrayEquals(hexBytes("01 01 00"), Payloads.encodeNoise(NoiseMode.ANC))
+    }
+
+    @Test
     fun modelIdIsLittleEndian() {
         assertEquals("B185", Payloads.decodeModelId(hexBytes("85 b1 00 00")))
     }
