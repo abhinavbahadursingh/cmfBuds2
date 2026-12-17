@@ -14,6 +14,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import dev.buddeck.buds.BluetoothLinkOpener
+import dev.buddeck.buds.ReconnectBackoff
 import dev.buddeck.core.ConnectionStatus
 import dev.buddeck.modes.AndroidRuleContext
 import dev.buddeck.modes.RulesRunner
@@ -44,7 +45,7 @@ class BudDeckService : Service() {
                 @Suppress("DEPRECATION") intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
             }
             val name = runCatching { device?.name }.getOrNull()
-            if (name?.endsWith(BluetoothLinkOpener.DEVICE_NAME_SUFFIX) == true) scheduleReconnect()
+            if (name?.endsWith(BluetoothLinkOpener.DEVICE_NAME_SUFFIX) == true) scheduleReconnect(fresh = true)
         }
     }
 
@@ -103,15 +104,31 @@ class BudDeckService : Service() {
         }
     }
 
-    /** One pending attempt at a time; gives the buds a moment to finish their own connection. */
-    private fun scheduleReconnect() {
+    private val backoff = ReconnectBackoff()
+
+    /**
+     * One pending attempt at a time; gives the buds a moment to finish their own connection.
+     * Failed attempts back off up to a minute; [fresh] (the buds just came back) starts over.
+     */
+    private fun scheduleReconnect(fresh: Boolean = false) {
+        if (fresh) {
+            backoff.reset()
+            reconnectJob?.cancel()
+        }
         if (reconnectJob?.isActive == true || !graph.wantConnected) return
         reconnectJob = graph.scope.launch {
-            delay(RECONNECT_DELAY_MS)
-            val s = graph.controller.state.value.connection
-            if (graph.wantConnected && s != ConnectionStatus.CONNECTED && s != ConnectionStatus.CONNECTING) {
-                graph.debugLog.info("Reconnecting")
-                runCatching { graph.controller.connect() }
+            // Retries live in this one job, so a failure can't fall between state updates.
+            while (graph.wantConnected) {
+                delay(backoff.nextDelayMs())
+                val s = graph.controller.state.value.connection
+                if (!graph.wantConnected || s == ConnectionStatus.CONNECTED || s == ConnectionStatus.CONNECTING) break
+                graph.debugLog.info("Reconnecting (attempt ${backoff.failures + 1})")
+                val ok = runCatching { graph.controller.connect() }.isSuccess
+                if (ok) {
+                    backoff.reset()
+                    break
+                }
+                backoff.onFailure()
             }
         }
     }
@@ -125,7 +142,6 @@ class BudDeckService : Service() {
     }
 
     companion object {
-        private const val RECONNECT_DELAY_MS = 2500L
 
         fun intent(context: Context) = Intent(context, BudDeckService::class.java)
 
