@@ -15,6 +15,8 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import dev.buddeck.buds.BluetoothLinkOpener
 import dev.buddeck.core.ConnectionStatus
+import dev.buddeck.modes.AndroidRuleContext
+import dev.buddeck.modes.RulesRunner
 import dev.buddeck.system.BudNotification
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -48,6 +50,19 @@ class BudDeckService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /** M5: applies rule modes while the service holds the connection. */
+    private val rulesRunner by lazy {
+        val source = AndroidRuleContext(applicationContext)
+        RulesRunner(
+            scope = graph.scope,
+            state = graph.controller.state,
+            rules = { graph.controller.current.rules.rules.value },
+            context = { source.build(it) },
+            apply = { graph.controller.onRuleContext(it) },
+            log = graph.debugLog,
+        )
+    }
+
     override fun onCreate() {
         super.onCreate()
         BudNotification.ensureChannel(this)
@@ -67,6 +82,7 @@ class BudDeckService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        rulesRunner.start()
         if (stateJob == null) {
             stateJob = graph.scope.launch {
                 graph.controller.state.collect { state ->
@@ -101,6 +117,7 @@ class BudDeckService : Service() {
     }
 
     override fun onDestroy() {
+        rulesRunner.stop()
         stateJob?.cancel()
         reconnectJob?.cancel()
         runCatching { unregisterReceiver(aclReceiver) }
