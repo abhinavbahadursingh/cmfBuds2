@@ -34,7 +34,7 @@ const theme: Theme = {
 
 const ICON: Record<keyof TabParamList, string> = {
   Home: '◉',
-  Gestures: '☝',
+  Gestures: '✦',
   Sound: '♫',
   Modes: '◧',
   Device: '⚙',
