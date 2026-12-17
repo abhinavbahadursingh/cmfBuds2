@@ -9,12 +9,14 @@ React Native 0.89 + TypeScript (strict) for screens; Kotlin for everything that 
 
 | Milestone | State |
 |---|---|
-| M1 Connection and proof | **Built.** Connect, handshake, battery, noise switch, debug log with share, foreground service, auto-reconnect, first-connect backup of gestures/EQ |
-| M2 Parity with Nothing X | Contract and fakes ready; real repository methods throw NOT_IMPLEMENTED |
-| M3 Fast controls | Tiles, widget and notification declared and stubbed |
-| M4 Modes | Contract, fakes, `ModeApplier` diff logic and 4 example modes ready; persistence not built |
-| M5 Automatic rules | Contract, fakes and `RuleMatcher` ready; persistence and context runner not built |
-| M6 Gesture triggers | Not started (experiment; test first, see brief) |
+| M1 Connection and proof | **Built, verified on real buds.** Connect, handshake, battery, noise switch, debug log with share, foreground service, auto-reconnect with backoff (2.5 s doubling to 1 min), first-connect backup of gestures/EQ |
+| M2 Parity with Nothing X | **Built.** EQ presets (all 7 verified on buds), bass (read layout verified, level write verified), low lag, custom EQ (F041 write unconfirmed), gestures with experimental restore, copy, reset, restore EQ, find my buds, firmware, dual connection (C027 read assumed to mirror the write; strict). **Paired devices: not built**, the C028 reply is logged raw on connect until its layout is known. Screens: Sound, Gestures, Home toggles, Device |
+| M3 Fast controls | **Built** (system controls session): tiles, widget, notification buttons. Mode tile works now that modes persist. Not yet checked on the phone |
+| M4 Modes | **Built.** `modes/PersistentStores.kt` (JSON files via AtomicFile, seeded with the 4 examples), Modes screen with editor, mode chips on Home |
+| M5 Automatic rules | **Built.** Persistent rules + user pause; `modes/RulesRunner.kt` runs in the service (every 10 s, and on connect/battery change); `AndroidRuleContext` reads the foreground app via Usage access. Rule editor on the Modes screen. Not yet checked on the phone |
+| M6 Gesture triggers | **Probe only (debug builds):** `src/debug/.../m6/VoiceCommandProbeActivity` logs VOICE_COMMAND / VOICE_SEARCH_HANDS_FREE. Needs the user to try the voice-assistant gesture with the screen on, off and locked before anything is built. See docs/TESTING.md |
+
+Debug builds bundle the JS (`debuggableVariants = []`), so the phone app works without Metro; with Metro running it loads the live bundle.
 
 ## Commands
 
