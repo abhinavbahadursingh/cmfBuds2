@@ -252,6 +252,37 @@ export type DebugFrame = {
   note: string;
 };
 
+// ---------------------------------------------------------------- M6 voice gesture
+
+/** What the buds' voice-assistant gesture does when BudDeck catches it. */
+export type VoiceGestureAction =
+  | 'playPause'
+  | 'nextMode'
+  | 'toggleTorch'
+  | 'nothing';
+
+/** Which app Android starts for a headset voice-command intent. */
+export type VoiceHandlerStatus =
+  /** BudDeck is the saved default. */
+  | 'buddeck'
+  /** Another app (named in the label) is the saved default. */
+  | 'other'
+  /** No default yet: Android asks which app to use. */
+  | 'askEachTime'
+  | 'none';
+
+/**
+ * Stored by Kotlin, which reads it on every gesture, so it works with the app closed.
+ * `handler` is for the normal intent, `lockedHandler` for the hands-free one sent while locked.
+ */
+export type VoiceGestureSettings = {
+  action: VoiceGestureAction;
+  handler: VoiceHandlerStatus;
+  handlerLabel: string | null;
+  lockedHandler: VoiceHandlerStatus;
+  lockedHandlerLabel: string | null;
+};
+
 export type DataChangedEvent = {
   kind: DataKind;
 };
@@ -340,6 +371,20 @@ export interface Spec extends TurboModule {
   /** Opens Nothing X's app-info page so the user can force-stop it. */
   openNothingXAppInfo(): Promise<void>;
   openBluetoothSettings(): Promise<void>;
+
+  // --- M6 voice gesture
+  getVoiceGestureSettings(): Promise<VoiceGestureSettings>;
+  setVoiceGestureAction(
+    action: VoiceGestureAction,
+  ): Promise<VoiceGestureSettings>;
+  /** Opens App info of the current default handler (BudDeck's own when there is none). */
+  openVoiceHandlerSettings(): Promise<void>;
+  /**
+   * Opens the voice intent that has no default yet, so Android shows its app list with
+   * Always. BudDeck runs no action if picked. Rejects UNSUPPORTED when BudDeck is already the
+   * default or another app is (its default must be cleared first).
+   */
+  requestVoiceHandlerDefault(): Promise<void>;
 
   // --- debug (M1)
   getDebugLog(): Promise<DebugFrame[]>;

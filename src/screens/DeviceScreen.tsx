@@ -11,6 +11,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import BudDeck, { errorMessage, useBudState, type Ear } from '../native';
 import { ToggleRow, useWrite } from '../ui/controls';
 import type { RootStackParamList } from '../navigation/types';
+import { VoiceGestureCard } from './VoiceGestureCard';
 import {
   Button,
   Card,
@@ -197,6 +198,9 @@ export default function DeviceScreen() {
           </Card>
         </>
       ) : null}
+
+      <SectionTitle>Double tap and hold (via BudDeck)</SectionTitle>
+      <VoiceGestureCard gestures={state.gestures} />
 
       <SectionTitle>Developer</SectionTitle>
       <Card>

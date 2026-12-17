@@ -6,6 +6,7 @@ import type {
   Gesture,
   GestureAction,
   NoiseMode,
+  VoiceGestureAction,
 } from './NativeBudDeck';
 
 export const NOISE_MODES: readonly NoiseMode[] = ['off', 'anc', 'transparency'];
@@ -87,3 +88,18 @@ export const EQ_GAIN_MIN = -6;
 export const EQ_GAIN_MAX = 6;
 export const BASS_LEVEL_MIN = 1;
 export const BASS_LEVEL_MAX = 5;
+
+/** M6. Order shown in the picker; the first is the default. */
+export const VOICE_GESTURE_ACTIONS: readonly VoiceGestureAction[] = [
+  'playPause',
+  'nextMode',
+  'toggleTorch',
+  'nothing',
+];
+
+export const VOICE_GESTURE_ACTION_LABEL: Record<VoiceGestureAction, string> = {
+  playPause: 'Play / pause',
+  nextMode: 'Next mode',
+  toggleTorch: 'Toggle torch',
+  nothing: 'Do nothing',
+};

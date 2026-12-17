@@ -80,6 +80,27 @@ enum class FrameDirection(val wire: String) {
     TX("tx"), RX("rx"), INFO("info"), ERROR("error");
 }
 
+/** M6: what the buds' voice-assistant gesture does when BudDeck catches it. */
+enum class VoiceGestureAction(val wire: String) {
+    PLAY_PAUSE("playPause"), NEXT_MODE("nextMode"), TOGGLE_TORCH("toggleTorch"), NOTHING("nothing");
+
+    companion object {
+        val DEFAULT = PLAY_PAUSE
+    }
+}
+
+/** M6: which app Android starts for a headset voice-command intent. */
+enum class VoiceHandlerStatus(val wire: String) {
+    /** BudDeck is the saved default. */
+    BUDDECK("buddeck"),
+    /** Another app is the saved default (e.g. the Google app). */
+    OTHER("other"),
+    /** No default yet: Android shows a chooser. */
+    ASK_EACH_TIME("askEachTime"),
+    /** Nothing handles the intent. */
+    NONE("none");
+}
+
 /** Parses a bridge string into an enum, or throws INVALID_ARGUMENT. */
 inline fun <reified E> parseWire(value: String?): E where E : Enum<E> {
     val match = enumValues<E>().firstOrNull { (it as Enum<*>).wireName() == value }
@@ -101,6 +122,8 @@ fun Enum<*>.wireName(): String = when (this) {
     is RuleTriggerType -> wire
     is DataKind -> wire
     is FrameDirection -> wire
+    is VoiceGestureAction -> wire
+    is VoiceHandlerStatus -> wire
     else -> name
 }
 
@@ -248,4 +271,18 @@ data class DebugFrame(
     val hex: String,
     val command: String,
     val note: String,
+)
+
+// ------------------------------------------------------------ M6 voice gesture
+
+/**
+ * [handler] is for the normal voice-command intent, [lockedHandler] for the hands-free one
+ * Android sends while the phone is locked. Labels name the other app when status is OTHER.
+ */
+data class VoiceGestureSettings(
+    val action: VoiceGestureAction,
+    val handler: VoiceHandlerStatus,
+    val handlerLabel: String?,
+    val lockedHandler: VoiceHandlerStatus,
+    val lockedHandlerLabel: String?,
 )

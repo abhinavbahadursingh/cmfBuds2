@@ -25,6 +25,13 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
         <package android:name="com.nothing.smartcenter" />
+        <!-- M6: see which app handles the headset voice intents. -->
+        <intent>
+            <action android:name="android.intent.action.VOICE_COMMAND" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.action.VOICE_SEARCH_HANDS_FREE" />
+        </intent>
     </queries>
 
     <application
@@ -102,5 +109,30 @@
             android:name="android.appwidget.provider"
             android:resource="@xml/bud_widget_info" />
       </receiver>
+
+      <!--
+        M6. Owner: system controls. Android starts this for the buds' voice-assistant gesture once
+        BudDeck is the default handler. No window, finishes at once, allowed over the lock screen,
+        never turns the screen on.
+      -->
+      <activity
+        android:name=".system.VoiceGestureActivity"
+        android:label="@string/app_name"
+        android:exported="true"
+        android:excludeFromRecents="true"
+        android:noHistory="true"
+        android:showWhenLocked="true"
+        android:taskAffinity=""
+        android:theme="@android:style/Theme.NoDisplay"
+        tools:targetApi="27">
+        <intent-filter>
+            <action android:name="android.intent.action.VOICE_COMMAND" />
+            <category android:name="android.intent.category.DEFAULT" />
+        </intent-filter>
+        <intent-filter>
+            <action android:name="android.speech.action.VOICE_SEARCH_HANDS_FREE" />
+            <category android:name="android.intent.category.DEFAULT" />
+        </intent-filter>
+      </activity>
     </application>
 </manifest>

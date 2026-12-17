@@ -25,6 +25,7 @@ import dev.buddeck.core.PermissionStatus
 import dev.buddeck.core.Rule
 import dev.buddeck.core.RuleInput
 import dev.buddeck.core.RuleTrigger
+import dev.buddeck.core.VoiceGestureSettings
 import dev.buddeck.core.parseWire
 
 // SHARED. Kotlin model <-> JS objects. Field names must match src/native/NativeBudDeck.ts exactly.
@@ -45,6 +46,14 @@ private fun WritableMap.putNullableBoolean(key: String, value: Boolean?) =
 
 private fun WritableMap.putNullableInt(key: String, value: Int?) =
     if (value == null) putNull(key) else putInt(key, value)
+
+fun VoiceGestureSettings.toMap(): WritableMap = Arguments.createMap().apply {
+    putString("action", action.wire)
+    putString("handler", handler.wire)
+    putNullableString("handlerLabel", handlerLabel)
+    putString("lockedHandler", lockedHandler.wire)
+    putNullableString("lockedHandlerLabel", lockedHandlerLabel)
+}
 
 fun BatteryLevel.toMap(): WritableMap = Arguments.createMap().apply {
     putInt("percent", percent)

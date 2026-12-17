@@ -13,6 +13,7 @@ import dev.buddeck.core.BudDeckException
 import dev.buddeck.core.GestureSlot
 import dev.buddeck.core.parseWire
 import dev.buddeck.service.BudDeckGraph
+import dev.buddeck.system.VoiceGestureRuntime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -145,6 +146,14 @@ class BudDeckModule(context: ReactApplicationContext) : NativeBudDeckSpec(contex
     override fun openUsageAccessSettings(promise: Promise) = run(promise) { graph.platform.openUsageAccessSettings() }
     override fun openNothingXAppInfo(promise: Promise) = run(promise) { graph.platform.openNothingXAppInfo() }
     override fun openBluetoothSettings(promise: Promise) = run(promise) { graph.platform.openBluetoothSettings() }
+
+    // --- M6 voice gesture (setting stored by Kotlin so it works with the JS runtime gone)
+    private val voice get() = VoiceGestureRuntime.get(reactApplicationContext)
+    override fun getVoiceGestureSettings(promise: Promise) = run(promise) { voice.settings().toMap() }
+    override fun setVoiceGestureAction(action: String, promise: Promise) =
+        run(promise) { voice.setAction(parseWire(action)).toMap() }
+    override fun openVoiceHandlerSettings(promise: Promise) = run(promise) { voice.openHandlerSettings() }
+    override fun requestVoiceHandlerDefault(promise: Promise) = run(promise) { voice.requestDefault() }
 
     // --- debug
     override fun getDebugLog(promise: Promise) =
