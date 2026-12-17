@@ -1,6 +1,6 @@
 /**
  * Home: battery, three-way noise switch, mode chips, bass and low lag toggles.
- * Owner: screens. Built: battery, noise, bass and low lag toggles (M2). Mode chips arrive with M4.
+ * Owner: screens. Built: battery, noise, mode chips (M4), bass and low lag toggles (M2).
  */
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -9,11 +9,12 @@ import BudDeck, {
   NOISE_MODES,
   errorMessage,
   useBudState,
+  useModes,
   type BatteryLevel,
   type NoiseMode,
 } from '../native';
 import { ConnectionPanel } from '../ui/ConnectionPanel';
-import { ToggleRow, useWrite } from '../ui/controls';
+import { Segmented, ToggleRow, useWrite } from '../ui/controls';
 import {
   Button,
   Card,
@@ -89,6 +90,7 @@ export default function HomeScreen() {
   const [pending, setPending] = useState<NoiseMode | null>(null);
   const [error, setError] = useState<string | null>(null);
   const sound = useWrite();
+  const modes = useModes();
 
   if (!state) {
     return <Screen>{null}</Screen>;
@@ -146,9 +148,20 @@ export default function HomeScreen() {
       <ErrorText message={error} />
 
       <SectionTitle>Modes</SectionTitle>
-      <Card>
-        <Text style={type.caption}>Mode chips arrive with M4.</Text>
-      </Card>
+      {modes.items.length > 0 ? (
+        <Segmented
+          wrap
+          options={modes.items.map(m => m.id)}
+          value={state.activeModeId}
+          label={id => modes.items.find(m => m.id === id)?.name ?? id}
+          pending={sound.busy?.startsWith('mode:') ? sound.busy.slice(5) : null}
+          onChange={id => sound.run(`mode:${id}`, () => BudDeck.applyMode(id))}
+        />
+      ) : (
+        <Text style={type.caption}>
+          No modes yet. Create one on the Modes tab.
+        </Text>
+      )}
 
       <SectionTitle>Sound</SectionTitle>
       <Card>
