@@ -3,6 +3,7 @@ package dev.buddeck.service
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
 import android.content.Context
+import android.util.Log
 import androidx.core.content.ContextCompat
 import dev.buddeck.buds.BluetoothLinkOpener
 import dev.buddeck.buds.BudsProtocolRepository
@@ -24,6 +25,7 @@ import dev.buddeck.system.AndroidPlatform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Process-wide singletons. Kotlin holds the only copy of buds state and saved data, here.
@@ -34,6 +36,15 @@ class BudDeckGraph private constructor(private val app: Context) {
 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val debugLog = DebugLog()
+
+    init {
+        // Mirror the debug log to logcat so frames can be read over adb: `adb logcat -s BudDeck`.
+        scope.launch {
+            debugLog.frames.collect { f ->
+                Log.i("BudDeck", listOf(f.direction.wire, f.command, f.note, f.hex).filter { it.isNotEmpty() }.joinToString(" | "))
+            }
+        }
+    }
     val platform: Platform = AndroidPlatform(app)
     private val prefs = app.getSharedPreferences("buddeck", Context.MODE_PRIVATE)
 

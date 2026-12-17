@@ -81,12 +81,22 @@ Contract rules (four sessions build in parallel):
 - Keep `BudDeckModule` methods one-line delegations; logic goes in the controller, repository or stores.
 - Throw only `BudDeckException` from Kotlin implementations. Use `notImplemented("M2", "...")` for unbuilt work.
 - Before committing: `npm run check` passes (typecheck, lint, Jest, Kotlin tests).
-- Test changes on the real buds, then note what you verified in the commit message. Unconfirmed on 2a: custom EQ (`C044`/`F041`), dual connection, paired devices.
+- Test changes on the real buds, then note what you verified in the commit message. Unconfirmed on 2a: custom EQ write (`F041`), dual connection, paired devices.
+
+Verified on real CMF Buds 2a (moto g34, Android 15, buds fw 1.0.1.60, 2026-12-17). These override the brief:
+- **Replies carry a CRC over the payload only** (requests use the whole frame, as in the brief's vectors). An empty payload ends `ff ff`. `FrameParser` accepts either.
+- Every handshake command gets a reply: `C001` → "1.0.1\n", `F001` → empty, `C01C` → `85 b1` (B185).
+- **Noise read is 6 bytes `02 | 01 00 | 01 <mode> 00`: the mode is byte 4**, not byte 1. Codes as in the brief (04/05/07); `01` seen after Nothing X = an ANC level, shown as ANC. Writes `[01, mode, 00]` work.
+- Battery `C007` decodes as the brief says (matched Android's own readout).
+- EQ preset read: **`C050` works** (1-byte payload, e.g. `03` = Pop). `C01F` not needed.
+- **Custom EQ `C044` returns 44 bytes, not the 53-byte template**: count `03`, preamp float32, then 3 × (id, gain f32, freq f32, Q f32) with freq and Q zero. Build writes from the bytes the buds return.
+- Gesture read matches the brief's layout. Firmware `C042` = ASCII "1.0.1.60".
+- Round trips are usually 40-90 ms but one write took 680 ms; the timeout is 1500 ms.
+- Debug log is mirrored to logcat: `adb logcat -s BudDeck`.
 
 Protocol caveats found while building M1:
 - `7051` (bass) and `7040` (low lag) are listed as events but are exactly the write replies to `F051`/`F040` (top bit cleared). `Session` treats a frame with the pending sequence number as the reply.
 - EQ preset read: request `C050` first, fall back to `C01F`; both are logged. Keep whichever works.
-- Reply timeout is 600 ms (reference: 100 ms). Tune it with the debug log timestamps.
 
 ## Folder ownership
 

@@ -131,8 +131,11 @@ class Session(
     }
 
     companion object {
-        /** The reference uses 100 ms; RFCOMM round trips vary, so we allow more. Tune with the debug log. */
-        const val DEFAULT_TIMEOUT_MS = 600L
+        /**
+         * The reference uses 100 ms. On real CMF Buds 2a most replies take 40-90 ms, but a noise
+         * write once took 680 ms, so 600 ms gave false TIMEOUTs.
+         */
+        const val DEFAULT_TIMEOUT_MS = 1500L
         const val MAX_SEQUENCE = 250
     }
 }

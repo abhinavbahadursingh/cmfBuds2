@@ -103,8 +103,9 @@ class BudsProtocolRepository(
     }
 
     private suspend fun handshake(s: Session) {
-        s.request(Commands.GET_PROTOCOL)
-        s.request(Commands.ACTIVATE)
+        // Some firmware sends no reply to these two; the reference clients don't wait for one.
+        optional("protocol reply (C001)") { s.request(Commands.GET_PROTOCOL) }
+        optional("activate reply (F001)") { s.request(Commands.ACTIVATE) }
         val modelId = try {
             Payloads.decodeModelId(s.request(Commands.GET_MODEL, timeout = MODEL_TIMEOUT_MS).payload)
         } catch (e: BudDeckException) {
@@ -119,7 +120,10 @@ class BudsProtocolRepository(
 
     private suspend fun readInitialState(s: Session, address: String) {
         val battery = Payloads.decodeBattery(s.request(Commands.GET_BATTERY).payload)
-        val noise = Payloads.decodeNoise(s.request(Commands.GET_NOISE).payload)
+        // Don't fail the connection over a noise layout we can't read yet; show it as unknown.
+        val noiseRaw = s.request(Commands.GET_NOISE).payload
+        val noise = runCatching { Payloads.decodeNoise(noiseRaw) }.getOrNull()
+        if (noise == null) log.error("Unknown noise reply layout [${noiseRaw.hex()}]")
         _state.update { it.copy(battery = battery, noiseMode = noise) }
 
         val firmware = optional("firmware") { Payloads.decodeFirmware(s.request(Commands.GET_FIRMWARE).payload) }

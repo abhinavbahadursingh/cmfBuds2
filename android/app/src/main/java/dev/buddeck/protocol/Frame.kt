@@ -116,8 +116,11 @@ class FrameParser(
             if (hasCrc) {
                 val bodySize = Frame.HEADER_SIZE + length
                 val expected = u16(bodySize)
-                val actual = Crc16.compute(buffer, 0, bodySize)
-                if (expected != actual) {
+                // Our requests (and the brief's vectors) cover the whole frame, but CMF Buds 2a
+                // replies cover the payload only (seen on real buds: an empty payload ends `ff ff`).
+                val wholeFrame = Crc16.compute(buffer, 0, bodySize)
+                val payloadOnly = Crc16.compute(buffer, Frame.HEADER_SIZE, bodySize)
+                if (expected != wholeFrame && expected != payloadOnly) {
                     onDiscard("bad CRC", buffer.copyOfRange(0, total))
                     buffer = buffer.copyOfRange(1, buffer.size)
                     continue

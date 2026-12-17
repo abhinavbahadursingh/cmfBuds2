@@ -40,6 +40,15 @@ class PayloadsTest {
         assertEquals(NoiseMode.OFF, Payloads.decodeNoise(hexBytes("01 05 00")))
     }
 
+    /** Captured from real buds after writing each mode. */
+    @Test
+    fun noiseReadOnRealBudsUsesByteFour() {
+        assertEquals(NoiseMode.ANC, Payloads.decodeNoise(hexBytes("02 01 00 01 04 00")))
+        assertEquals(NoiseMode.TRANSPARENCY, Payloads.decodeNoise(hexBytes("02 01 00 01 07 00")))
+        assertEquals(NoiseMode.OFF, Payloads.decodeNoise(hexBytes("02 01 00 01 05 00")))
+        assertEquals(NoiseMode.ANC, Payloads.decodeNoise(hexBytes("02 01 00 01 01 00")))
+    }
+
     @Test
     fun modelIdIsLittleEndian() {
         assertEquals("B185", Payloads.decodeModelId(hexBytes("85 b1 00 00")))

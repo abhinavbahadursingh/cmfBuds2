@@ -144,4 +144,21 @@ class FrameTest {
         assertEquals(0x700F, Frame.replyCommandFor(0xF00F))
         assertTrue(Frame(0xE001, 1).isEvent)
     }
+
+    /** Replies captured from real CMF Buds 2a: CRC covers the payload only. */
+    @Test
+    fun acceptsRealBudsRepliesWithPayloadOnlyCrc() {
+        val captured = hexBytes("55 60 01 01 40 06 00 01 31 2e 30 2e 31 0a 16 a2") + // protocol "1.0.1\n"
+            hexBytes("55 60 01 01 70 00 00 02 ff ff") + // activate, empty payload
+            hexBytes("55 60 01 1c 40 02 00 03 85 b1 a3 54") + // model B185
+            hexBytes("55 60 01 07 40 07 00 04 03 02 64 03 41 04 64 0b 51") // battery
+        val frames = FrameParser().feed(captured)
+        assertEquals(listOf(0x4001, 0x7001, 0x401C, 0x4007), frames.map { it.command })
+        assertEquals(listOf(1, 2, 3, 4), frames.map { it.sequence })
+        assertEquals("B185", Payloads.decodeModelId(frames[2].payload))
+        val battery = Payloads.decodeBattery(frames[3].payload)
+        assertEquals(100, battery.left?.percent)
+        assertEquals(65, battery.right?.percent)
+        assertEquals(100, battery.case?.percent)
+    }
 }

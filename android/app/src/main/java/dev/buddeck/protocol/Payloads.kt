@@ -101,8 +101,18 @@ object Payloads {
 
     fun encodeNoise(mode: NoiseMode): ByteArray = bytes(0x01, NOISE_CODE.getValue(mode), 0x00)
 
-    /** On read the mode is byte 1. */
-    fun decodeNoise(payload: ByteArray): NoiseMode = NOISE_CODE.keyFor(payload.u8(1), "noise mode")
+    /**
+     * The brief says the mode is byte 1 of a 3-byte read. Real CMF Buds 2a (fw 1.0.1.60) send
+     * 6 bytes, `02 | 01 00 | 01 <mode> 00`, so the mode is byte 4. Codes 01-03 are ANC levels
+     * (01 was the value Nothing X left), reported as ANC.
+     */
+    fun decodeNoise(payload: ByteArray): NoiseMode {
+        val code = if (payload.size >= 6) payload.u8(4) else payload.u8(1)
+        return when (code) {
+            0x01, 0x02, 0x03 -> NoiseMode.ANC
+            else -> NOISE_CODE.keyFor(code, "noise mode")
+        }
+    }
 
     // ------------------------------------------------------------ EQ preset (M2)
 
