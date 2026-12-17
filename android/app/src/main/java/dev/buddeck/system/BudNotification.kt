@@ -14,14 +14,16 @@ import dev.buddeck.core.NoiseMode
 
 /**
  * The foreground-service notification. Owner: system controls.
- * M1: status text only. M3: add noise-mode buttons (PendingIntents to a receiver that calls
- * BudDeckGraph.controller, the same way tiles do).
+ * Status, battery, and (M3) one button per noise mode. Buttons are PendingIntents to
+ * [BudWidgetProvider], which runs them through the controller like the tiles and widget.
  */
 object BudNotification {
     const val ID = 1
     private const val CHANNEL = "connection"
 
     fun ensureChannel(context: Context) {
+        // The service calls this first: start keeping the widget and tiles in sync.
+        SystemControls.ensureStarted(context)
         val manager = context.getSystemService(NotificationManager::class.java)
         if (manager.getNotificationChannel(CHANNEL) == null) {
             manager.createNotificationChannel(
@@ -37,7 +39,7 @@ object BudNotification {
             context, 0, Intent(context, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        return NotificationCompat.Builder(context, CHANNEL)
+        val builder = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_buds)
             .setContentTitle(title(state))
             .setContentText(text(state))
@@ -46,7 +48,14 @@ object BudNotification {
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .build()
+        for (button in ControlsPresenter.noiseButtons(state)) {
+            builder.addAction(
+                0,
+                ControlsPresenter.notificationLabel(button),
+                SystemControls.pendingIntent(context, ControlCommand.SetNoise(button.mode)),
+            )
+        }
+        return builder.build()
     }
 
     private fun title(state: BudState) = when (state.connection) {
@@ -58,15 +67,11 @@ object BudNotification {
 
     private fun text(state: BudState): String {
         if (state.connection != ConnectionStatus.CONNECTED) return "Reconnects when the buds are back"
-        val b = state.battery
-        val battery = listOfNotNull(
-            b.left?.let { "L ${it.percent}%" }, b.right?.let { "R ${it.percent}%" }, b.case?.let { "Case ${it.percent}%" },
-        ).joinToString(" · ")
+        val battery = ControlsPresenter.batteryLine(state.battery)
         val noise = when (state.noiseMode) {
-            NoiseMode.ANC -> "Noise cancelling"
-            NoiseMode.TRANSPARENCY -> "Transparency"
-            NoiseMode.OFF -> "Noise control off"
             null -> ""
+            NoiseMode.OFF -> "Noise control off"
+            else -> ControlsPresenter.noiseLabel(state.noiseMode)
         }
         return listOf(noise, battery).filter { it.isNotEmpty() }.joinToString("  ·  ")
     }
