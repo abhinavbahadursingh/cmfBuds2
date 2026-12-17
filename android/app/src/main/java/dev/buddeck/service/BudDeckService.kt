@@ -1,0 +1,119 @@
+package dev.buddeck.service
+
+import android.annotation.SuppressLint
+import android.app.Service
+import android.bluetooth.BluetoothDevice
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import dev.buddeck.buds.BluetoothLinkOpener
+import dev.buddeck.core.ConnectionStatus
+import dev.buddeck.system.BudNotification
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * connectedDevice foreground service. Keeps the process (and so the RFCOMM link) alive while
+ * the app is swiped away, shows the ongoing notification, and reconnects when the buds come
+ * back (for example out of the case). Runs from Connect until Disconnect.
+ * Owner: buds features (connection) + system controls (notification content).
+ */
+class BudDeckService : Service() {
+
+    private val graph by lazy { BudDeckGraph.get(this) }
+    private var stateJob: Job? = null
+    private var reconnectJob: Job? = null
+
+    private val aclReceiver = object : BroadcastReceiver() {
+        @SuppressLint("MissingPermission")
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != BluetoothDevice.ACTION_ACL_CONNECTED) return
+            val device: BluetoothDevice? = if (Build.VERSION.SDK_INT >= 33) {
+                intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+            } else {
+                @Suppress("DEPRECATION") intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+            }
+            val name = runCatching { device?.name }.getOrNull()
+            if (name?.endsWith(BluetoothLinkOpener.DEVICE_NAME_SUFFIX) == true) scheduleReconnect()
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        BudNotification.ensureChannel(this)
+        ContextCompat.registerReceiver(
+            this, aclReceiver, IntentFilter(BluetoothDevice.ACTION_ACL_CONNECTED), ContextCompat.RECEIVER_EXPORTED,
+        )
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
+        try {
+            ServiceCompat.startForeground(
+                this, BudNotification.ID, BudNotification.build(this, graph.controller.state.value), type,
+            )
+        } catch (e: Exception) {
+            graph.debugLog.error("startForeground failed: ${e.message}")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (stateJob == null) {
+            stateJob = graph.scope.launch {
+                graph.controller.state.collect { state ->
+                    updateNotification()
+                    if (state.connection == ConnectionStatus.DISCONNECTED && graph.wantConnected) scheduleReconnect()
+                }
+            }
+        }
+        if (!graph.wantConnected) stopSelf()
+        return START_STICKY
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun updateNotification() {
+        runCatching {
+            NotificationManagerCompat.from(this)
+                .notify(BudNotification.ID, BudNotification.build(this, graph.controller.state.value))
+        }
+    }
+
+    /** One pending attempt at a time; gives the buds a moment to finish their own connection. */
+    private fun scheduleReconnect() {
+        if (reconnectJob?.isActive == true || !graph.wantConnected) return
+        reconnectJob = graph.scope.launch {
+            delay(RECONNECT_DELAY_MS)
+            val s = graph.controller.state.value.connection
+            if (graph.wantConnected && s != ConnectionStatus.CONNECTED && s != ConnectionStatus.CONNECTING) {
+                graph.debugLog.info("Reconnecting")
+                runCatching { graph.controller.connect() }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        stateJob?.cancel()
+        reconnectJob?.cancel()
+        runCatching { unregisterReceiver(aclReceiver) }
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val RECONNECT_DELAY_MS = 2500L
+
+        fun intent(context: Context) = Intent(context, BudDeckService::class.java)
+
+        fun stop(context: Context) {
+            context.stopService(intent(context))
+        }
+    }
+}

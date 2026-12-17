@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">BudDeck</string>
+    <string name="tile_noise">Noise mode</string>
+    <string name="tile_low_lag">Low lag</string>
+    <string name="tile_mode">Buds mode</string>
+    <string name="widget_description">Battery and noise control for your buds</string>
+    <string name="widget_placeholder">BudDeck widget (coming in M3)</string>
+</resources>
