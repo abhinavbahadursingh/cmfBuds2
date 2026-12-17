@@ -1,13 +1,15 @@
 /**
  * Device: find my buds, dual connection, firmware, debug log, transport switch.
  * Owner: screens. M1 built: firmware, connection, debug link, real/fake switch.
- * M2: find my buds (warn "Take the buds out of your ears first"), dual connection, device list.
+ * M2 built: find my buds (warns "Take the buds out of your ears first"). Dual connection and
+ * device list wait for their layouts to be checked on real buds.
  */
 import React, { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import BudDeck, { errorMessage, useBudState } from '../native';
+import BudDeck, { errorMessage, useBudState, type Ear } from '../native';
+import { useWrite } from '../ui/controls';
 import type { RootStackParamList } from '../navigation/types';
 import {
   Button,
@@ -17,7 +19,7 @@ import {
   Screen,
   SectionTitle,
 } from '../ui/components';
-import { spacing, type } from '../ui/theme';
+import { colors, spacing, type } from '../ui/theme';
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
@@ -27,6 +29,71 @@ function Row({ label, value }: { label: string; value: string }) {
         {value}
       </Text>
     </View>
+  );
+}
+
+const EARS: readonly Ear[] = ['left', 'right'];
+
+/** Ringing is loud: the warning is shown before either ring button appears. */
+function FindBuds() {
+  const write = useWrite();
+  const [warned, setWarned] = useState(false);
+  const [ringing, setRinging] = useState<Ear | null>(null);
+
+  const ring = (ear: Ear, on: boolean) =>
+    write.run(`${ear}:${on}`, async () => {
+      await BudDeck.findBuds(ear, on);
+      setRinging(on ? ear : null);
+    });
+
+  if (!warned) {
+    return (
+      <Card>
+        <Text style={type.body}>
+          The buds play a loud sound so you can find them.
+        </Text>
+        <Button
+          kind="secondary"
+          label="Find my buds"
+          onPress={() => setWarned(true)}
+        />
+      </Card>
+    );
+  }
+  return (
+    <Card>
+      <Text style={[type.heading, styles.warning]}>
+        Take the buds out of your ears first.
+      </Text>
+      <View style={styles.ringRow}>
+        {EARS.map(ear =>
+          ringing === ear ? (
+            <Button
+              key={ear}
+              kind="danger"
+              label={`Stop ${ear}`}
+              busy={write.busy === `${ear}:false`}
+              onPress={() => ring(ear, false)}
+            />
+          ) : (
+            <Button
+              key={ear}
+              label={`Ring ${ear}`}
+              disabled={ringing !== null}
+              busy={write.busy === `${ear}:true`}
+              onPress={() => ring(ear, true)}
+            />
+          ),
+        )}
+      </View>
+      <ErrorText message={write.error} />
+      <Button
+        kind="secondary"
+        label="Done"
+        disabled={ringing !== null}
+        onPress={() => setWarned(false)}
+      />
+    </Card>
   );
 }
 
@@ -70,10 +137,13 @@ export default function DeviceScreen() {
         ) : null}
       </Card>
 
+      <SectionTitle>Find my buds</SectionTitle>
+      <FindBuds />
+
       <NotBuilt
         milestone="M2"
-        what="Find my buds, dual connection, devices"
-        owner="screens"
+        what="Dual connection and paired devices"
+        owner="buds features (not yet confirmed on CMF Buds 2a)"
       />
 
       <SectionTitle>Developer</SectionTitle>
@@ -108,6 +178,8 @@ export default function DeviceScreen() {
 }
 
 const styles = StyleSheet.create({
+  warning: { color: colors.danger },
+  ringRow: { flexDirection: 'row', gap: spacing.sm },
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',

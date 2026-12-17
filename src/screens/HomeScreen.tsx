@@ -1,7 +1,6 @@
 /**
  * Home: battery, three-way noise switch, mode chips, bass and low lag toggles.
- * Owner: screens. M1 built: battery + noise. Mode chips (M4) and toggles (M2) show their
- * NOT_IMPLEMENTED state until those milestones land.
+ * Owner: screens. Built: battery, noise, bass and low lag toggles (M2). Mode chips arrive with M4.
  */
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -14,6 +13,7 @@ import BudDeck, {
   type NoiseMode,
 } from '../native';
 import { ConnectionPanel } from '../ui/ConnectionPanel';
+import { ToggleRow, useWrite } from '../ui/controls';
 import {
   Button,
   Card,
@@ -88,6 +88,7 @@ export default function HomeScreen() {
   const state = useBudState();
   const [pending, setPending] = useState<NoiseMode | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const sound = useWrite();
 
   if (!state) {
     return <Screen>{null}</Screen>;
@@ -151,9 +152,28 @@ export default function HomeScreen() {
 
       <SectionTitle>Sound</SectionTitle>
       <Card>
-        <Text style={type.caption}>
-          Bass boost and low lag toggles arrive with M2.
-        </Text>
+        <ToggleRow
+          label="Bass boost"
+          detail={
+            state.bassBoost?.enabled
+              ? `Level ${state.bassBoost.level}. Change it on the Sound tab.`
+              : undefined
+          }
+          value={state.bassBoost ? state.bassBoost.enabled : null}
+          busy={sound.busy === 'bass'}
+          onChange={on =>
+            sound.run('bass', () =>
+              BudDeck.setBassBoost(on, state.bassBoost?.level ?? 1),
+            )
+          }
+        />
+        <ToggleRow
+          label="Low lag"
+          value={state.lowLag}
+          busy={sound.busy === 'lowLag'}
+          onChange={on => sound.run('lowLag', () => BudDeck.setLowLag(on))}
+        />
+        <ErrorText message={sound.error} />
       </Card>
     </Screen>
   );
